@@ -20,10 +20,10 @@ const normalizeIncomingPayload = async (payload) => {
   return unwrapRouteCommand(payload);
 };
 
-const createRouteServer = ({ artifactStore, host, port, routeService: suppliedRouteService, missionService, warehouseService, ready }) => {
+const createRouteServer = ({ artifactStore, host, port, routeService: suppliedRouteService, missionService, warehouseService, accounts, groups, ready }) => {
   const missionHandler = createMissionHttpHandler({missionService,getStatus:() => getStatus(),ready});
   const warehouseHandler = warehouseService && createWarehouseHttpHandler({warehouseService});
-  const authHandler = createAuthHttpHandler();
+  const authHandler = createAuthHttpHandler({ accounts, groups });
   const server = http.createServer((request,response) => {
     const pathname = (request.url || "/").split("?")[0];
     if (/^\/api\/auth(?:\/|$)/.test(pathname)) return authHandler(request,response);

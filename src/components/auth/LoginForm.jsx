@@ -31,11 +31,19 @@ export default function LoginForm({ onSubmit, hint = null, onDemo = null, resetT
     setErrors({}); setMessage(""); setLoading(true);
     try {
       if (mode === "login") await onSubmit({ identifier: normalizeIdentifier(identifier), password });
-      else if (mode === "register") { await api.register(input); setPassword(""); setConfirmPassword(""); setMessage("Заявка на регистрацию отправлена."); }
+      else if (mode === "register") {
+        await api.register(input);
+        changeMode("login");
+        setIdentifier(displayName.trim());
+        setMessage("Аккаунт создан. Войдите с вашим паролем.");
+      }
       else if (mode === "forgot") { await api.requestPasswordReset(email); setMessage("Если аккаунт с такой почтой существует, инструкция придёт на почту."); }
       else { await api.resetPassword(token, password); setPassword(""); setConfirmPassword(""); setMessage("Пароль изменён. Теперь можно войти."); }
     } catch (error) {
-      const messageText = error?.code === AUTH_ERROR_CODES.invalidCredentials ? "Неверная почта, логин или пароль." : error?.code === AUTH_ERROR_CODES.badRequest ? "Запрос отклонён. Проверьте данные." : "Сервис авторизации сейчас недоступен. Попробуйте позже.";
+      const messageText = error?.code === "account_exists" ? "Аккаунт с такой почтой или логином уже существует."
+        : error?.code === AUTH_ERROR_CODES.invalidCredentials ? "Неверная почта, логин или пароль."
+          : error?.code === AUTH_ERROR_CODES.badRequest ? "Запрос отклонён. Проверьте данные."
+            : "Сервис авторизации сейчас недоступен. Попробуйте позже.";
       setErrors({ form: messageText });
       if (error?.code === AUTH_ERROR_CODES.invalidCredentials) setPassword("");
     } finally { setLoading(false); }
@@ -66,6 +74,6 @@ export default function LoginForm({ onSubmit, hint = null, onDemo = null, resetT
     <button type="submit" disabled={loading} className="mt-5 w-full rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-950 disabled:cursor-wait disabled:opacity-60">{loading ? "Подождите…" : { login: "Войти", register: "Зарегистрироваться", forgot: "Отправить сообщение", reset: "Сохранить пароль" }[mode]}</button>
     {(mode === "forgot" || mode === "reset") && <button type="button" className="auth-link" onClick={() => changeMode("login")}>Вернуться ко входу</button>}
     {hint && mode === "login" && <p className="mt-3 text-xs text-stone-500">{hint}</p>}
-    {onDemo && <div className="login-demo"><p>Регистрация и почтовый сервис пока не подключены.</p><button type="button" onClick={onDemo}>Открыть проект в тестовом режиме</button></div>}
+    {onDemo && <div className="login-demo"><button type="button" onClick={onDemo}>Открыть проект в тестовом режиме</button></div>}
   </form>;
 }

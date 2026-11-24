@@ -32,6 +32,7 @@ const postAuth = async (url, body, { fetchImpl = globalThis.fetch, timeoutMs = L
     return payload;
   }
   if (response.status === 401 || response.status === 403) throw new AuthError(AUTH_ERROR_CODES.invalidCredentials, "", response.status);
+  if (payload?.code === "account_exists") throw new AuthError("account_exists", "", response.status);
   if (response.status >= 500) throw new AuthError(AUTH_ERROR_CODES.unavailable, "", response.status);
   throw new AuthError(AUTH_ERROR_CODES.badRequest, "", response.status);
 };
@@ -48,7 +49,7 @@ export async function login(credentials, options = {}) {
   return parseLoginResponse(await postAuth(url, body, options));
 }
 
-const authBase = () => AUTH_LOGIN_URL.replace(/\/login\/?$/, "");
+export const authBase = () => AUTH_LOGIN_URL.replace(/\/login\/?$/, "");
 export const register = (data, options = {}) => postAuth(options.url || `${authBase()}/register`, { email: normalizeEmail(data.email), displayName: data.displayName.trim(), password: data.password }, options);
 export const requestPasswordReset = (email, options = {}) => postAuth(options.url || `${authBase()}/forgot-password`, { email: normalizeEmail(email) }, options);
 export const resetPassword = (token, password, options = {}) => postAuth(options.url || `${authBase()}/reset-password`, { token, password }, options);

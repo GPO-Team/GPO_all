@@ -1,5 +1,8 @@
 const {createGatewayClient} = require("../adapters/gateway-http-client.cjs");
 const path = require("path");
+const { Pool } = require("pg");
+const { createAccountService } = require("../services/account-service.cjs");
+const { createGroupService } = require("../services/group-service.cjs");
 const {createSqliteRepository} = require("../repositories/sqlite-repository.cjs");
 const {createWarehouseRepository} = require("../repositories/warehouse-repository.cjs");
 const {createWarehouseService} = require("../services/warehouse-service.cjs");
@@ -17,6 +20,12 @@ const startRouteProcess = ({config=defaultConfig,createRouteServer=defaultCreate
   const warehouseService=createWarehouseService({repository:warehouseRepository});
   const missionService=createMissionService({repository,adapter});
   const routeService=createRouteService({missionService});
+  const accountPool = config.DATABASE_URL
+    ? new Pool({ connectionString: config.DATABASE_URL, connectionTimeoutMillis: 5000, statement_timeout: 5000 })
+    : null;
+  accountPool?.on("error", () => console.error("[accounts] PostgreSQL connection lost"));
+  const accounts = accountPool && createAccountService(accountPool);
+  const groups = accountPool && createGroupService(accountPool, accounts);
   let inFlight=false, stopped=false, tickPromise;
   const tick=async()=>{
     if(inFlight || stopped)return;
@@ -27,7 +36,7 @@ const startRouteProcess = ({config=defaultConfig,createRouteServer=defaultCreate
   };
   const timer=setInterval(()=>{tickPromise=tick();},1000);
   timer.unref();
-  const server=createRouteServer({routeService,missionService,warehouseService,
+  const server=createRouteServer({routeService,missionService,warehouseService,accounts,groups,
     ready:async()=>{await repository.ready();await adapter.ready();},
     host:config.ROUTE_BIND_HOST || config.BRIDGE_HOST,port:config.ROUTE_PORT});
   const close=server.close;
@@ -39,7 +48,10 @@ const startRouteProcess = ({config=defaultConfig,createRouteServer=defaultCreate
       try {await warehouseService.drain();}
       finally {
         try {await adapter.close?.();}
-        finally {try {await repository.close?.();} finally {await warehouseRepository.close?.();}}
+        finally {
+          try {await repository.close?.();}
+          finally {try {await warehouseRepository.close?.();} finally {await accountPool?.end();}}
+        }
       }
     }
   };

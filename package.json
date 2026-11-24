@@ -4,11 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "db:up": "docker compose -f compose.postgres.yaml up -d --wait postgres",
+    "db:up": "docker compose -f compose.postgres.yaml up -d --wait postgres && npm run db:migrate",
+    "db:migrate": "docker compose -f compose.postgres.yaml exec -T postgres psql -v ON_ERROR_STOP=1 -f /opt/gpo/002-accounts.sql",
     "db:stop": "docker compose -f compose.postgres.yaml stop postgres",
     "db:logs": "docker compose -f compose.postgres.yaml logs --tail=100 -f postgres",
-    "db:psql": "docker compose -f compose.postgres.yaml exec postgres psql -U gpo -d gpo",
-    "db:check": "docker compose -f compose.postgres.yaml exec -T postgres psql -U gpo -d gpo -v ON_ERROR_STOP=1 -f /opt/gpo/check.sql",
+    "db:psql": "docker compose -f compose.postgres.yaml exec postgres psql",
+    "db:check": "docker compose -f compose.postgres.yaml exec -T postgres psql -v ON_ERROR_STOP=1 -f /opt/gpo/check.sql",
     "prepare:viewer": "node scripts/prepare-webots-viewer.mjs",
     "dev": "vite --host 127.0.0.1",
     "bridge": "node ws-bridge.cjs",
@@ -45,6 +46,7 @@
   "dependencies": {
     "dotenv": "^17.3.1",
     "lucide-react": "^1.43.0",
+    "pg": "^8.23.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.15.1",

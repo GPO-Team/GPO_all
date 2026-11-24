@@ -46,6 +46,7 @@ services:
     environment:
       <<: *client
       MISSION_STATE_DIR: /data/missions
+      DATABASE_URL: ${DATABASE_URL:-}
     secrets: [gateway_token]
     extra_hosts: ['host.docker.internal:host-gateway']
     volumes: [missions:/data/missions]

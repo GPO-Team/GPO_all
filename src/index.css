@@ -210,6 +210,15 @@ html[data-theme="dark"] [aria-label="Метраж карты"] { color: #334155 
 .app-nav-link { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 12px; border: 1px solid #d4e3ee; border-radius: 8px; color: #315978; font-size: 13px; font-weight: 600; }
 .app-nav-link:hover { color: #076e85; background: #e8f5f8; }
 .app-header-spacer { flex: 1; }
+.account-page { min-height: 100vh; padding-bottom: 1.5rem; background: #eef3f8; color: #21374e; }
+.account-panel { width: calc(100% - 2rem); border-color: #dbe5ef; background: #fff; }
+.account-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 0; overflow-wrap: anywhere; }
+.account-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.account-controls label { font-size: 14px; }
+.account-controls input { display: block; width: 100%; min-height: 38px; margin-top: 4px; padding: 6px 10px; color: inherit; border: 1px solid #9cb2c7; border-radius: 8px; background: transparent; }
+.account-page button:disabled { opacity: .55; cursor: wait; }
+html[data-theme="dark"] .account-page { background: #0e1925; color: #e6edf5; }
+html[data-theme="dark"] .account-panel { background: #172737; border-color: #34495b; }
 .workspace-body { gap: 8px; padding: 8px; background: #eaf0f5; }
 .workspace-panel { overflow: hidden; border: 1px solid #d9e4ec; border-radius: 10px; }
 .planner-sidebar-left { width: 322px; }

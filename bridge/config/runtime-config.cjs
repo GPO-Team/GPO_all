@@ -45,6 +45,7 @@ module.exports = {
   LOG_DIR: process.env.LOG_DIR ? toPath(process.env.LOG_DIR) : undefined,
   BRIDGE_HOST,
   ROUTE_PORT,
+  DATABASE_URL: process.env.DATABASE_URL,
   ROUTE_WS_URL: `ws://${BRIDGE_HOST}:${ROUTE_PORT}`,
   SOLVER_HTTP_URL: `http://${BRIDGE_HOST}:${SOLVER_PORT}`,
   SOLVER_PATH,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import ThemeToggle from "../../components/ThemeToggle";
-import { clearSession } from "../../lib/auth/authSession";
+import { logout } from "../../lib/auth/groupApi";
+import { hasAccountSession } from "../../lib/auth/authSession";
 import PlannerCanvas from "../../components/dashboard/PlannerCanvas";
 import PlannerLeftSidebar from "../../components/dashboard/PlannerLeftSidebar";
 import PlannerRightSidebar from "../../components/dashboard/PlannerRightSidebar";
@@ -40,9 +41,10 @@ export default function DashboardPlannerWorkspace({
         <span className="app-brand">GPO</span>
         <span className="app-header-title">Планировщик маршрута</span>
         <a href="/warehouse" className="app-nav-link">Склад и размещение</a>
+        {hasAccountSession() && <a href="/account" className="app-nav-link">Аккаунт</a>}
         <div className="app-header-spacer" />
         <ThemeToggle />
-        <a className="app-nav-link" href="/login" onClick={clearSession}>Выйти</a>
+        <a className="app-nav-link" href="/login" onClick={logout}>Выйти</a>
       </header>
       <div className="relative flex min-h-0 flex-1 overflow-hidden workspace-body">
         <div

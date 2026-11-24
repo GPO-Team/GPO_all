@@ -75,3 +75,7 @@ export function clearSession() {
 export function authHeaders(session = getSession()) {
   return session ? { Authorization: `Bearer ${session.token}` } : {};
 }
+
+export function hasAccountSession(session = getSession()) {
+  return Boolean(session && !session.token.startsWith("mock-token-"));
+}

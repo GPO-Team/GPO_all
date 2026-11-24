@@ -7,7 +7,7 @@ import { login as requestLogin, MOCK_CREDENTIALS } from "../lib/auth/authApi";
 import { saveSession, enterDemo } from "../lib/auth/authSession";
 import { AUTH_MOCK, AUTH_REQUIRED } from "../lib/runtimeConfig";
 
-const safeRedirect = (from) => (typeof from === "string" && from.startsWith("/") && !from.startsWith("//") && from !== "/login" ? from : "/dashboard");
+const safeRedirect = (from, fallback = "/dashboard") => (typeof from === "string" && from.startsWith("/") && !from.startsWith("//") && from !== "/login" ? from : fallback);
 
 export default function Login({ loginRequest = requestLogin, mock = AUTH_MOCK }) {
   const navigate = useNavigate();
@@ -18,7 +18,7 @@ export default function Login({ loginRequest = requestLogin, mock = AUTH_MOCK })
   const handleSubmit = async (credentials) => {
     const result = await loginRequest(credentials);
     saveSession(result);
-    navigate(safeRedirect(location.state?.from), { replace: true });
+    navigate(safeRedirect(location.state?.from, mock ? "/dashboard" : "/account"), { replace: true });
   };
 
   const hint = mock

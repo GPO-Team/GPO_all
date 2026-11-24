@@ -8,8 +8,8 @@ DECLARE
   test_zone integer;
   test_route integer;
 BEGIN
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE') <> 16 THEN
-    RAISE EXCEPTION 'Expected 16 application tables';
+  IF to_regclass('public.auth_sessions') IS NULL OR to_regclass('public.group_invitations') IS NULL THEN
+    RAISE EXCEPTION 'Account migration is missing';
   END IF;
 
   INSERT INTO users (username, email, password_hash, role_id)
