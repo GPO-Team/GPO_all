@@ -4,6 +4,7 @@ const { Pool } = require("pg");
 const { createAccountService } = require("../services/account-service.cjs");
 const { createGroupService } = require("../services/group-service.cjs");
 const {createSqliteRepository} = require("../repositories/sqlite-repository.cjs");
+const {createPostgresWarehouseRepository} = require("../repositories/postgres-warehouse-repository.cjs");
 const {createWarehouseRepository} = require("../repositories/warehouse-repository.cjs");
 const {createWarehouseService} = require("../services/warehouse-service.cjs");
 const {createMissionService} = require("../services/mission-service.cjs");
@@ -15,10 +16,13 @@ const startRouteProcess = ({config=defaultConfig,createRouteServer=defaultCreate
   createWarehouseStorage=createSqliteRepository}={}) => {
   const adapter=createSimulatorAdapter({baseUrl:config.GATEWAY_URL,token:config.GATEWAY_TOKEN});
   const repository=createMissionRepository({directory:config.MISSION_STATE_DIR});
-  const warehouseStorage=createWarehouseStorage({directory:path.join(config.MISSION_STATE_DIR,"warehouse")});
-  const warehouseRepository=createWarehouseRepository({repository:warehouseStorage});
-  const warehouseService=createWarehouseService({repository:warehouseRepository});
+  const warehouseDirectory=path.join(config.MISSION_STATE_DIR,"warehouse");
+  const warehouseRepository=config.WAREHOUSE_POSTGRES
+    ? createPostgresWarehouseRepository({connection:config.WAREHOUSE_POSTGRES,legacyDirectory:warehouseDirectory})
+    : createWarehouseRepository({repository:createWarehouseStorage({directory:warehouseDirectory})});
   const missionService=createMissionService({repository,adapter});
+  const warehouseService=createWarehouseService({repository:warehouseRepository,missionService,
+    getControllerSession:adapter.getControllerSession});
   const routeService=createRouteService({missionService});
   const accountPool = config.DATABASE_URL
     ? new Pool({ connectionString: config.DATABASE_URL, connectionTimeoutMillis: 5000, statement_timeout: 5000 })
@@ -30,14 +34,14 @@ const startRouteProcess = ({config=defaultConfig,createRouteServer=defaultCreate
   const tick=async()=>{
     if(inFlight || stopped)return;
     inFlight=true;
-    try {await repository.ready();await missionService.reconcile();}
+    try {await repository.ready();await missionService.reconcile();await warehouseService.reconcile();}
     catch(error){console.error(JSON.stringify({service:"missions",code:"reconcile_failed",error:error.message}));}
     finally {inFlight=false;}
   };
   const timer=setInterval(()=>{tickPromise=tick();},1000);
   timer.unref();
   const server=createRouteServer({routeService,missionService,warehouseService,accounts,groups,
-    ready:async()=>{await repository.ready();await adapter.ready();},
+    ready:async()=>{await repository.ready();await warehouseService.ready();await adapter.ready();},
     host:config.ROUTE_BIND_HOST || config.BRIDGE_HOST,port:config.ROUTE_PORT});
   const close=server.close;
   server.close=async()=>{
