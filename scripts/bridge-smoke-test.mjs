@@ -19,6 +19,8 @@ const run = async () => {
     cwd: rootDir,
     env: {
       ...process.env,
+      DATABASE_URL: "",
+      GPO_ALLOW_UNAUTHENTICATED_ROUTE: "1",
       BRIDGE_HOST,
       TELEMETRY_PORT,
       ROUTE_PORT,

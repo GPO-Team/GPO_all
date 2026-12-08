@@ -5,6 +5,7 @@ const { validatePoints } = require("../protocol/route-validation.cjs");
 const { validateTransferCommand } = require("../protocol/transfer-validation.cjs");
 const { validatePickPlace } = require("../protocol/manipulator-validation.cjs");
 const { prepareRoute } = require("./route-planning.cjs");
+const canAccess = (record, groupId) => record && (record.groupId == null || record.groupId === groupId);
 const createMissionService = ({repository, adapter, now = () => new Date().toISOString()}) => {
   let pending = Promise.resolve();
   const serial = action => {const result=pending.then(action);pending=result.catch(()=>{});return result;};
@@ -92,16 +93,19 @@ const createMissionService = ({repository, adapter, now = () => new Date().toISO
     // Do not rewrite SQLite on every idle poll without a changed observation.
     return JSON.stringify(updated)===JSON.stringify(record) ? record : save(updated);
   };
-  const submit = (payload,{requestId=randomUUID(),expectedControllerBootId}={}) => serial(async()=>{
+  const submit = (payload,{requestId=randomUUID(),expectedControllerBootId,groupId=null}={}) => serial(async()=>{
     if (!["route", "start_mapping_survey", "pick_place", "transfer_object"].includes(payload?.type)) throw serviceError(400,"unsupported_command","Unsupported mission command.");
     const missionId=validateMissionId(requestId || randomUUID());
     const hash=fingerprint(payload);
     let record=await repository.get(missionId);
+    if(record && (record.groupId ?? null) !== groupId) throw serviceError(409,"id_conflict","Mission ID is already in use.");
     if(record && record.fingerprint!==hash) throw serviceError(409,"id_conflict","Mission ID belongs to another command.");
     if(record && record.status!=="prepared") return record;
     if(!record) {
       const active=(await all()).find(item=>!terminalStates.has(item.status));
-      if(active) throw serviceError(409,"mission_active",`Mission ${active.missionId} is active. Cancel it and wait for confirmation before replacing it.`);
+      if(active) throw serviceError(409,"mission_active",canAccess(active, groupId)
+        ? `Mission ${active.missionId} is active. Cancel it and wait for confirmation before replacing it.`
+        : "The robot is busy with another group's mission.");
       const survey=payload.type==="start_mapping_survey";
       const pick=payload.type==="pick_place";
       const operationType=payload?.type==="transfer_object" ? "object_transfer" : pick ? "pick_place" : survey ? "survey" : "route";
@@ -123,15 +127,15 @@ const createMissionService = ({repository, adapter, now = () => new Date().toISO
         throw serviceError(409, "controller_restarted", "Webots restarted before the mission could be submitted.");
       }
       record = { missionId, operationType, fingerprint: hash, status: "prepared", createdAt: now(),
-        updatedAt: now(), command, ...(controllerBootId ? { controllerBootId } : {}) };
+        updatedAt: now(), command, ...(controllerBootId ? { controllerBootId } : {}), ...(groupId !== null ? {groupId} : {}) };
       await save(record);
       return deliver(record);
     }
     return adapter.getControllerSession ? refresh(record) : deliver(record);
   });
-  const cancel = missionId => serial(async()=>{
+  const cancel = (missionId, groupId) => serial(async()=>{
     let record=await repository.get(validateMissionId(missionId));
-    if(!record) throw serviceError(404,"not_found","Mission not found.");
+    if(!canAccess(record, groupId)) throw serviceError(404,"not_found","Mission not found.");
     if(terminalStates.has(record.status)) return record;
     record=await save({...record,status:"cancelling",updatedAt:now()});
     // Intent stays durable even when the gateway is unavailable.
@@ -140,8 +144,9 @@ const createMissionService = ({repository, adapter, now = () => new Date().toISO
       return save({ ...current, feedbackFresh: false, connectionError: error.message });
     }
   });
-  const get = missionId => serial(async()=>{
+  const get = (missionId, groupId) => serial(async()=>{
     const record=await repository.get(validateMissionId(missionId));
+    if (!canAccess(record, groupId)) return null;
     try {return await refresh(record);} catch(error) {
       if(!record) throw error;
       return {...record,feedbackFresh:false,connectionError:error.message};
@@ -161,9 +166,9 @@ const createMissionService = ({repository, adapter, now = () => new Date().toISO
     if((await all()).some(record=>!terminalStates.has(record.status))) throw serviceError(409,"mission_active","Scene changes are blocked while a mission is active.");
     return adapter.update(payload,requestId || randomUUID());
   });
-  const resume = missionId => serial(async()=>{
+  const resume = (missionId, groupId) => serial(async()=>{
     let record=await repository.get(validateMissionId(missionId));
-    if(!record) throw serviceError(404,"not_found","Mission not found.");
+    if(!canAccess(record, groupId)) throw serviceError(404,"not_found","Mission not found.");
     if(record.operationType!=="object_transfer" || record.status!=="holding_for_recovery") {
       throw serviceError(409,"not_recoverable","Only a held object transfer can be resumed.");
     }
@@ -183,6 +188,7 @@ const createMissionService = ({repository, adapter, now = () => new Date().toISO
     },resumeRequestId);
     return save({...record,resumeDelivered:true,resumeError:null,connectionError:null,updatedAt:now()});
   });
-  return {submit,cancel,get,reconcile,update,resume,list:()=>serial(all),drain:()=>pending};
+  return {submit,cancel,get,reconcile,update,resume,
+    list:(groupId)=>serial(async () => (await all()).filter(record => canAccess(record, groupId))),drain:()=>pending};
 };
 module.exports={createMissionService};

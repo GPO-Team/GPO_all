@@ -41,7 +41,7 @@ describe("mission HTTP transfer API", () => {
     const handler=createMissionHttpHandler({missionService,getStatus:()=>({})});
     const response=createResponse();
     await handler({method:"POST",url:"/api/missions/transfer-1/resume",headers:{}},response);
-    expect(missionService.resume).toHaveBeenCalledWith("transfer-1");
+    expect(missionService.resume).toHaveBeenCalledWith("transfer-1", undefined);
     expect(response.statusCode).toBe(202);
   });
 });

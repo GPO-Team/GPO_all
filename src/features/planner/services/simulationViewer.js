@@ -17,7 +17,10 @@ export function connectSimulationViewer({frame,onStatus,onMode,onError=()=>{},ho
   };
   const start=()=>{
     session=newSession();connected=false;onStatus("connecting");
-    watchdog=setTimeout(reconnect,60000);
+    watchdog=setTimeout(()=>{
+      connected=false;onMode(null);onStatus("error");
+      onError("Не удалось подключиться к Webots. Откройте мир симуляции и повторите подключение.");
+    },10000);
     // A query change creates a new document; a hash change would keep the dead socket.
     frame.src=`/webots/viewer.html?session=${encodeURIComponent(session)}`;
   };
@@ -45,6 +48,12 @@ export function connectSimulationViewer({frame,onStatus,onMode,onError=()=>{},ho
   const dispose=()=>{
     stopped=true;connected=false;clearTimeout(watchdog);clearTimeout(retry);
     rejectPending("Просмотрщик закрыт.");host.removeEventListener("message",receive);
+  };
+  dispose.reconnect=()=>{
+    if(stopped)return;
+    clearTimeout(watchdog);clearTimeout(retry);retry=null;
+    rejectPending("Переподключение к симулятору.");
+    onError("");onMode(null);start();
   };
   dispose.setMode=mode=>{
     if(!["realtime","fast"].includes(mode))return Promise.reject(new Error("Неизвестный режим симуляции."));

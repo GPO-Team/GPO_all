@@ -49,3 +49,17 @@ it("reports a missing acknowledgement instead of falsely changing the selected m
   vi.advanceTimersByTime(5000);await rejected;
   expect(s.onMode).not.toHaveBeenCalledWith("fast");s.dispose();
 });
+
+it("reports an unavailable simulator after the deadline and supports a manual retry", () => {
+  const s = setup();
+  vi.advanceTimersByTime(10000);
+  expect(s.onStatus).toHaveBeenLastCalledWith("error");
+  s.dispose.reconnect();
+  expect(s.onStatus).toHaveBeenLastCalledWith("connecting");
+  expect(s.frame.src).toBe("/webots/viewer.html?session=2");
+  s.receive({ type: "ready", session: "1" });
+  expect(s.onStatus).toHaveBeenLastCalledWith("connecting");
+  s.receive({ type: "ready" });
+  expect(s.onStatus).toHaveBeenLastCalledWith("connected");
+  s.dispose();
+});

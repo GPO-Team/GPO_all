@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "db:up": "docker compose -f compose.postgres.yaml up -d --wait postgres && npm run db:migrate",
-    "db:migrate": "docker compose -f compose.postgres.yaml exec -T postgres psql -v ON_ERROR_STOP=1 -f /opt/gpo/002-accounts.sql",
+    "db:migrate": "docker compose -f compose.postgres.yaml exec -T postgres sh /opt/gpo/migrate.sh",
+    "auth:make-admin": "node scripts/make-admin.cjs",
+    "db:setup-local": "node scripts/db-setup-local.cjs",
     "db:stop": "docker compose -f compose.postgres.yaml stop postgres",
     "db:logs": "docker compose -f compose.postgres.yaml logs --tail=100 -f postgres",
     "db:psql": "docker compose -f compose.postgres.yaml exec postgres psql",
@@ -51,6 +53,7 @@
   "dependencies": {
     "dotenv": "^17.3.1",
     "lucide-react": "^1.43.0",
+    "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

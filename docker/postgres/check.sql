@@ -8,13 +8,16 @@ DECLARE
   test_zone integer;
   test_route integer;
 BEGIN
-  IF to_regclass('public.auth_sessions') IS NULL OR to_regclass('public.group_invitations') IS NULL THEN
-    RAISE EXCEPTION 'Account migration is missing';
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '003-auth-hardening') THEN
+    RAISE EXCEPTION 'Migrations are missing, run npm run db:migrate';
+  END IF;
+  IF EXISTS (SELECT 1 FROM roles WHERE code = 'group_leader') OR NOT EXISTS (SELECT 1 FROM roles WHERE code = 'user') THEN
+    RAISE EXCEPTION 'Global roles are not migrated';
   END IF;
 
   INSERT INTO users (username, email, password_hash, role_id)
     VALUES ('db_check_' || txid_current(), 'db_check_' || txid_current() || '@example.com', 'test-only',
-      (SELECT id FROM roles WHERE code = 'group_leader')) RETURNING id INTO test_user;
+      (SELECT id FROM roles WHERE code = 'user')) RETURNING id INTO test_user;
   INSERT INTO user_groups (name, leader_id) VALUES ('Database check', test_user) RETURNING id INTO test_group;
   UPDATE users SET group_id = test_group WHERE id = test_user;
   INSERT INTO scenarios (user_id, group_id, name) VALUES (test_user, test_group, 'Database check') RETURNING id INTO test_scenario;
@@ -55,6 +58,17 @@ BEGIN
   BEGIN
     UPDATE telemetry_logs SET battery_level = 101 WHERE route_id = test_route;
     RAISE EXCEPTION 'Battery CHECK accepted invalid value';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  SET CONSTRAINTS ALL IMMEDIATE;
+  BEGIN
+    UPDATE users SET group_id = NULL WHERE id = test_user;
+    RAISE EXCEPTION 'Group leader was allowed to leave the group';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE users SET username = repeat('a', 65) WHERE id = test_user;
+    RAISE EXCEPTION 'Username length CHECK accepted 65 characters';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   RAISE NOTICE 'Database smoke check passed';

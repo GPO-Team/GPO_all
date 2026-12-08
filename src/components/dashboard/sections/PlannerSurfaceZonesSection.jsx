@@ -6,9 +6,9 @@ import {
 
 const cardCls =
   "rounded-[18px] bg-white/97 backdrop-blur border border-sky-100 shadow-[0_12px_30px_rgba(14,165,233,0.10)] p-4";
-const primaryButtonCls = "rounded-md border border-sky-300 bg-sky-100 px-2.5 py-1.5 text-[11px] font-semibold text-sky-800 shadow-sm transition hover:bg-sky-200";
-const neutralButtonCls = "rounded-md border border-stone-300 bg-stone-100 px-2.5 py-1.5 text-[11px] font-semibold text-stone-800 shadow-sm transition hover:bg-stone-200";
-const dangerButtonCls = "rounded-md border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 shadow-sm transition hover:bg-rose-100";
+const primaryButtonCls = "ui-button ui-button-primary";
+const neutralButtonCls = "ui-button ui-button-secondary";
+const dangerButtonCls = "ui-button ui-button-danger";
 
 const parseLooseInput = (rawValue, fallback) => {
   const normalized = String(rawValue ?? "").trim().replace(",", ".");
@@ -43,7 +43,7 @@ export default function PlannerSurfaceZonesSection({
           <h3 className="text-sm font-semibold text-slate-900">Покрытия карты</h3>
           <div className="text-xs text-slate-500">Замкнутых контуров: {closedSurfaceCount} <HelpHint label="Покрытия карты">Выберите зону для добавления точек. Нажмите её название, чтобы изменить тип покрытия. Замкнутые контуры участвуют в расчёте маршрута.</HelpHint></div>
         </div>
-        <button type="button" onClick={onCreateSurfaceZone} className="shrink-0 rounded-xl bg-sky-700 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-800">Новая зона</button>
+        <button type="button" onClick={onCreateSurfaceZone} className="ui-button ui-button-primary shrink-0">Новая зона</button>
       </div>
       <details open className="planner-disclosure">
         <summary className="disclosure-trigger flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-slate-900">
@@ -76,7 +76,7 @@ export default function PlannerSurfaceZonesSection({
                   <span className={`rounded-full px-2 py-0.5 font-semibold ${zone.closed ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{zone.closed ? "Замкнута" : "Открыта"}</span>
                 </span>
               </div>
-              <div className="mt-3 grid grid-cols-[1fr_1fr_auto] gap-2">
+              <div className="zone-actions">
                 <button type="button" onClick={() => onToggleSurfaceZoneClosed?.(zone.id)} disabled={!zone.closed && pointCount < 3} className={primaryButtonCls}>{zone.closed ? "Открыть" : "Замкнуть"}</button>
                 <button type="button" onClick={() => onClearSurfaceZone?.(zone.id)} disabled={!pointCount} className={neutralButtonCls}>Очистить зону</button>
                 <button type="button" onClick={() => onRemoveSurfaceZone?.(zone.id)} className={dangerButtonCls}>Удалить</button>

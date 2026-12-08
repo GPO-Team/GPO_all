@@ -10,7 +10,7 @@ it("composes missions with private storage and a network simulator port", async(
   const createWarehouseStorage=vi.fn(()=>warehouseStorage);
   const close=vi.fn(async()=>{});
   const createRouteServer=vi.fn(()=>({close}));
-  const server=module.startRouteProcess({config:{GATEWAY_URL:"http://robot:9004",GATEWAY_TOKEN:"test",MISSION_STATE_DIR:"/missions",BRIDGE_HOST:"127.0.0.1",ROUTE_PORT:9002},createSimulatorAdapter,createMissionRepository,createWarehouseStorage,createRouteServer});
+  const server=module.startRouteProcess({config:{GATEWAY_URL:"http://robot:9004",GATEWAY_TOKEN:"test",MISSION_STATE_DIR:"/missions",BRIDGE_HOST:"127.0.0.1",ROUTE_PORT:9002,ALLOW_UNAUTHENTICATED_ROUTE:true},createSimulatorAdapter,createMissionRepository,createWarehouseStorage,createRouteServer});
   expect(createSimulatorAdapter).toHaveBeenCalledWith({baseUrl:"http://robot:9004",token:"test"});
   expect(createMissionRepository).toHaveBeenCalledWith({directory:"/missions"});
   expect(createWarehouseStorage).toHaveBeenCalledWith({directory:path.join("/missions","warehouse")});
@@ -40,7 +40,7 @@ it("reports invalid warehouse data from route readiness and retries a recovered 
   };
   const createRouteServer = vi.fn(() => ({ close: async () => {} }));
   const server = module.startRouteProcess({
-    config: { MISSION_STATE_DIR: "/missions" },
+    config: { MISSION_STATE_DIR: "/missions", ALLOW_UNAUTHENTICATED_ROUTE: true },
     createSimulatorAdapter: () => ({ ready: async () => {} }),
     createMissionRepository: () => ({ ready: async () => {} }),
     createWarehouseStorage: () => warehouseStorage,

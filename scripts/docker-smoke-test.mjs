@@ -24,6 +24,8 @@ const [frontendPort, telemetryPort, routePort, planningPort, gatewayPort, lockPo
   await Promise.all(Array.from({ length: 6 }, freePort));
 const env = {
   ...process.env,
+  DATABASE_URL: "",
+  GPO_ALLOW_UNAUTHENTICATED_ROUTE: "1",
   STACK_PROJECT: project,
   STACK_WEB_STATE_DIR: path.join(directory, "state"),
   STACK_TOKEN_FILE: path.join(directory, "token"),

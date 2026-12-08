@@ -20,6 +20,17 @@ const transferPayload = (() => {
   return {type:"transfer_object",objectId:"demo-box",destination:{x:4,y:-2},scene,sceneRevision:sceneRevision(scene)};
 })();
 describe("mission application service", () => {
+  it("isolates group missions and preserves the shared history and robot interlock", async () => {
+    const { repository, service } = await setup();
+    await repository.save({ missionId: "legacy", status: "completed" });
+    await service.submit(payload, { requestId: "group-2", groupId: 2 });
+    expect((await service.list(2)).map(item => item.missionId).sort()).toEqual(["group-2", "legacy"]);
+    expect((await service.list(3)).map(item => item.missionId)).toEqual(["legacy"]);
+    expect(await service.get("group-2", 3)).toBeNull();
+    await expect(service.cancel("group-2", 3)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.resume("group-2", 3)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.submit(payload, { requestId: "group-3", groupId: 3 })).rejects.toMatchObject({ code: "mission_active" });
+  });
   it("retains platform cargo ownership and allows recovery without gripper attachment", async () => {
     const {service,adapter}=await setup();
     await service.submit(transferPayload,{requestId:"platform-cargo"});

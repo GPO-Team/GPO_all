@@ -70,7 +70,7 @@ describe("architecture cleanup", () => {
 
     const indexHtml = readFileSync("index.html", "utf8");
     expect(indexHtml).toContain('<html lang="ru">');
-    expect(indexHtml).toContain("<title>GPO — планировщик маршрута</title>");
+    expect(indexHtml).toContain("<title>Планировщик маршрута</title>");
     expect(indexHtml).not.toContain("vite.svg");
   });
 

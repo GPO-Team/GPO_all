@@ -2,12 +2,14 @@ import { useState } from "react";
 import PlannerManipulatorSection from "./sections/PlannerManipulatorSection";
 import PlannerTelemetrySection from "./sections/PlannerTelemetrySection";
 import PlannerMapSection from "./sections/PlannerMapSection";
+import PlannerSimulationSection from "./sections/PlannerSimulationSection";
 
 export default function PlannerRightSidebar({
   onStartPickPlace, onStartObjectTransfer, mission, onCancelMission, onResumeMission,
   editingLocked=false,
   onCollapse, telemetry, telemetryWsUp, routeWsUp, solverApiUp,
   mapLayers, onMapLayerChange,
+  simulationExpanded = false, onSimulationExpand,
 }) {
   const [tab, setTab] = useState("telemetry");
   return <aside className="planner-sidebar planner-sidebar-right flex h-full min-h-0 flex-none flex-col overflow-hidden">
@@ -27,6 +29,9 @@ export default function PlannerRightSidebar({
           aria-controls={`planner-right-${key}`} onClick={() => setTab(key)}>{label}</button>
       )}
     </nav>
+    <div className={simulationExpanded ? "simulation-dock simulation-dock-expanded" : "simulation-dock"}>
+      <PlannerSimulationSection expanded={simulationExpanded} onExpand={onSimulationExpand} />
+    </div>
     <div className="min-h-0 min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
       <div id="planner-right-telemetry" hidden={tab !== "telemetry"} className="space-y-3">
         <PlannerTelemetrySection telemetry={telemetry} telemetryWsUp={telemetryWsUp} routeWsUp={routeWsUp} solverApiUp={solverApiUp} />

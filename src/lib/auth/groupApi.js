@@ -1,18 +1,35 @@
 import { authBase, AuthError } from "./authApi";
-import { authHeaders, clearSession, getSession, hasAccountSession } from "./authSession";
+import { authFetch, readJsonResponse } from "./authFetch";
+import { authHeaders, clearSession, getSession, hasAccountSession, setActiveGroup } from "./authSession";
+
+async function authJson(url, { method = "GET", body, signal } = {}) {
+  let response;
+  try {
+    response = await authFetch(url, {
+      method, signal,
+      headers: { Accept: "application/json", ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new AuthError("unavailable", error?.message);
+  }
+  const data = await readJsonResponse(response);
+  if (!response.ok || !data || typeof data !== "object") throw new AuthError(data?.code || "unavailable", "", response.status);
+  return data;
+}
 
 export async function groupRequest(action, body = {}, signal) {
   const url = `${authBase()}/group`;
-  const headers = { ...authHeaders(), Accept: "application/json" };
-  const response = await fetch(action ? `${url}/${action}` : url, {
-    signal,
-    ...(action ? { method: "POST", body: JSON.stringify(body) } : {}),
-    headers: action ? { ...headers, "Content-Type": "application/json" } : headers,
-  });
-  const data = await response.json();
-  if (!response.ok) throw new AuthError(data.code || "unavailable", "", response.status);
-  return data;
+  const profile = await authJson(action ? `${url}/${action}` : url, action ? { method: "POST", body, signal } : { signal });
+  if (Array.isArray(profile.groups)) setActiveGroup(profile.group?.id ?? null);
+  return profile;
 }
+
+const userPageQuery = after => after == null ? "" : `?after=${encodeURIComponent(after)}`;
+export const listUsers = (signal, after) => authJson(`${authBase()}/admin/users${userPageQuery(after)}`, { signal });
+export const updateUser = (userId, changes, after) => authJson(`${authBase()}/admin/users/${encodeURIComponent(userId)}${userPageQuery(after)}`, { method: "POST", body: changes });
+export const logoutEverywhere = () => authJson(`${authBase()}/logout-all`, { method: "POST", body: {} });
 
 export function logout() {
   const session = getSession();

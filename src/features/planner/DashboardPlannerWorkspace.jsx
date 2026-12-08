@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
-import ThemeToggle from "../../components/ThemeToggle";
-import { logout } from "../../lib/auth/groupApi";
-import { hasAccountSession } from "../../lib/auth/authSession";
+import AppHeader from "../../components/AppHeader";
 import PlannerCanvas from "../../components/dashboard/PlannerCanvas";
 import PlannerLeftSidebar from "../../components/dashboard/PlannerLeftSidebar";
 import PlannerRightSidebar from "../../components/dashboard/PlannerRightSidebar";
-import PlannerSimulationSection from "../../components/dashboard/sections/PlannerSimulationSection";
 
 export default function DashboardPlannerWorkspace({
   canvasProps,
@@ -17,8 +14,7 @@ export default function DashboardPlannerWorkspace({
   const [compact, setCompact] = useState(
     () => window.matchMedia("(max-width: 1199px)").matches,
   );
-  const [view, setView] = useState("map");
-  const [simulationOpened, setSimulationOpened] = useState(false);
+  const [simulationExpanded, setSimulationExpanded] = useState(false);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1199px)");
     const update = () => setCompact(media.matches);
@@ -26,6 +22,9 @@ export default function DashboardPlannerWorkspace({
     return () => media.removeEventListener("change", update);
   }, []);
   const leftOpen = !plannerUiState.leftCollapsed;
+  useEffect(() => {
+    if (compact && simulationExpanded && !plannerUiState.rightCollapsed && leftOpen) setSidebarCollapsed("leftCollapsed", true);
+  }, [compact, simulationExpanded, plannerUiState.rightCollapsed, leftOpen, setSidebarCollapsed]);
   const rightOpen = !plannerUiState.rightCollapsed && !(compact && leftOpen);
   const toggle = (side, open) => {
     if (compact && !open)
@@ -37,15 +36,7 @@ export default function DashboardPlannerWorkspace({
   };
   return (
     <div className="planner-workspace flex flex-col overflow-hidden bg-slate-100 text-slate-900">
-      <header className="app-header">
-        <span className="app-brand">GPO</span>
-        <span className="app-header-title">Планировщик маршрута</span>
-        <a href="/warehouse" className="app-nav-link">Склад и размещение</a>
-        {hasAccountSession() && <a href="/account" className="app-nav-link">Аккаунт</a>}
-        <div className="app-header-spacer" />
-        <ThemeToggle />
-        <a className="app-nav-link" href="/login" onClick={logout}>Выйти</a>
-      </header>
+      <AppHeader />
       <div className="relative flex min-h-0 flex-1 overflow-hidden workspace-body">
         <div
           hidden={!leftOpen}
@@ -74,25 +65,6 @@ export default function DashboardPlannerWorkspace({
                 <span aria-hidden>{">"}</span>
               </button>
             )}
-            <button
-              type="button"
-              aria-pressed={view === "map"}
-              onClick={() => setView("map")}
-              className="rounded-lg border px-3 py-2 text-sm"
-            >
-              Карта и точки
-            </button>
-            <button
-              type="button"
-              aria-pressed={view === "simulation"}
-              onClick={() => {
-                setSimulationOpened(true);
-                setView("simulation");
-              }}
-              className="rounded-lg border px-3 py-2 text-sm"
-            >
-              Симуляция · крупный вид
-            </button>
             <div className="ml-auto flex items-center gap-3">
               {canvasProps.editingLocked && !canvasProps.isOptimizing && (
                 <span role="status" className="text-xs text-amber-800">
@@ -113,22 +85,19 @@ export default function DashboardPlannerWorkspace({
               )}
             </div>
           </nav>
-          <div hidden={view !== "map"} className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 flex-1">
             <PlannerCanvas {...canvasProps} />
           </div>
-          {simulationOpened && (
-            <div hidden={view !== "simulation"} className="min-h-0 flex-1 p-2">
-              <PlannerSimulationSection large />
-            </div>
-          )}
         </main>
         <div
           hidden={!rightOpen}
           id="planner-right-panel"
-          className="workspace-panel workspace-panel-right"
+          className={`workspace-panel workspace-panel-right ${simulationExpanded ? "workspace-panel-simulation-expanded" : ""}`}
         >
           <PlannerRightSidebar
             {...rightSidebarProps}
+            simulationExpanded={simulationExpanded}
+            onSimulationExpand={() => setSimulationExpanded(value => !value)}
             onCollapse={() => setSidebarCollapsed("rightCollapsed", true)}
           />
         </div>

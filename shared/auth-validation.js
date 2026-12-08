@@ -36,15 +36,41 @@ export const validIdentifier = (value) => {
   const identifier = normalizeIdentifier(value);
   return identifier.includes("@") ? validEmail(identifier) : validDisplayName(identifier);
 };
-export const validPassword = (value) => typeof value === "string" && [...value].length >= 8 && new TextEncoder().encode(value).length <= 1024;
+const commonPasswords = new Set([
+  "12345678", "123456789", "1234567890", "12341234", "11223344", "87654321", "123123123", "11111111", "00000000",
+  "password", "password1", "password123", "passw0rd", "qwerty123", "qwertyui", "qwerty12", "1q2w3e4r", "q1w2e3r4",
+  "1qaz2wsx", "qazwsxed", "123qweasd", "asdfghjk", "zxcvbnm1", "abcd1234", "admin123", "iloveyou", "letmein1",
+  "welcome1", "йцукенгш", "пароль123",
+]);
+const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+export const validToken = (value) => typeof value === "string" && tokenPattern.test(value);
+// Returns an error message or "" when the password is acceptable.
+export const passwordProblem = (value, { displayName = "", email = "" } = {}) => {
+  if (typeof value !== "string" || [...value].length < 8) return "Пароль должен содержать не менее 8 символов.";
+  if (new TextEncoder().encode(value).length > 1024) return "Пароль должен быть не длиннее 1024 байт.";
+  if (!/\S/u.test(value) || /^(.)\1*$/su.test(value)) return "Пароль не может состоять из пробелов или одного повторяющегося символа.";
+  const lower = value.toLowerCase();
+  if (commonPasswords.has(lower)) return "Этот пароль слишком распространён, выберите другой.";
+  const personal = [displayName, email, email.split("@")[0]]
+    .map(item => (typeof item === "string" ? item.trim().toLowerCase() : ""))
+    .filter(item => item.length >= 3);
+  if (personal.includes(lower)) return "Пароль не должен совпадать с логином или почтой.";
+  return "";
+};
+export const validPassword = (value, context) => passwordProblem(value, context) === "";
 export const validateAuth = (kind, body) => {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { form: "Некорректные данные." };
   const errors = {};
   if (kind === "login" && !validIdentifier(body.identifier)) errors.identifier = "Введите почту или логин: от 3 до 64 латинских букв и цифр, можно использовать _ и -";
-  if ((kind === "register" || kind === "forgot") && !validEmail(body.email)) errors.email = "Введите корректную электронную почту.";
+  if ((kind === "register" || kind === "forgot" || kind === "resend") && !validEmail(body.email)) errors.email = "Введите корректную электронную почту.";
   if (kind === "register" && !validDisplayName(body.displayName)) errors.displayName = "Логин: от 3 до 64 латинских букв и цифр, можно использовать _ и -";
   if (kind === "login" && (typeof body.password !== "string" || !body.password || new TextEncoder().encode(body.password).length > 1024)) errors.password = "Введите пароль.";
-  if ((kind === "register" || kind === "reset") && !validPassword(body.password)) errors.password = "Пароль должен содержать от 8 символов и не более 1024 байт.";
-  if (kind === "reset" && (typeof body.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.token))) errors.token = "Ссылка восстановления недействительна.";
+  if (kind === "register" || kind === "reset") {
+    const context = kind === "register" ? { displayName: body.displayName, email: normalizeEmail(body.email) } : {};
+    const problem = passwordProblem(body.password, context);
+    if (problem) errors.password = problem;
+  }
+  if (kind === "reset" && !validToken(body.token)) errors.token = "Ссылка восстановления недействительна.";
+  if (kind === "verify" && !validToken(body.token)) errors.token = "Ссылка подтверждения недействительна.";
   return errors;
 };

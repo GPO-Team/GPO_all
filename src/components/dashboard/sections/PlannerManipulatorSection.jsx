@@ -247,7 +247,7 @@ export default function PlannerManipulatorSection({
           <button
             type="submit"
             disabled={!connected || !(demo ? onStartTransfer : onStart)}
-            className="w-full rounded-xl bg-sky-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
+            className="ui-button ui-button-primary w-full"
           >
             {sending ? "Отправка…" : "Взять и перенести"}
           </button>

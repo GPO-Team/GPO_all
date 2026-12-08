@@ -17,7 +17,7 @@ const port = async () => {
   const value = server.address().port;await new Promise(resolve => server.close(resolve));return value;
 };
 const [planningPort,routePort,telemetryPort,gatewayPort] = await Promise.all([port(),port(),port(),port()]);
-const env = {...process.env,BRIDGE_BIND_HOST:"127.0.0.1",SOLVER_PORT:String(planningPort),ROUTE_PORT:String(routePort),TELEMETRY_PORT:String(telemetryPort),GATEWAY_PORT:String(gatewayPort),GATEWAY_BIND_HOST:"127.0.0.1",GATEWAY_URL:`http://127.0.0.1:${gatewayPort}`,GATEWAY_TOKEN:"smoke-secret",WEB_STATE_DIR:path.join(directory,"simulator"),MISSION_STATE_DIR:path.join(directory,"missions")};
+const env = {...process.env,DATABASE_URL:"",GPO_ALLOW_UNAUTHENTICATED_ROUTE:"1",BRIDGE_BIND_HOST:"127.0.0.1",SOLVER_PORT:String(planningPort),ROUTE_PORT:String(routePort),TELEMETRY_PORT:String(telemetryPort),GATEWAY_PORT:String(gatewayPort),GATEWAY_BIND_HOST:"127.0.0.1",GATEWAY_URL:`http://127.0.0.1:${gatewayPort}`,GATEWAY_TOKEN:"smoke-secret",WEB_STATE_DIR:path.join(directory,"simulator"),MISSION_STATE_DIR:path.join(directory,"missions")};
 for (const name of ["gateway","route","planning","telemetry"]) await mkdir(path.join(directory,name),{recursive:true});
 const start = name => {
   const child = spawn(process.execPath,[path.join(root,`bridge/processes/run-${name}-service.cjs`)],{cwd:path.join(directory,name),env,stdio:["ignore","pipe","pipe"],windowsHide:true});

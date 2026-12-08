@@ -3,7 +3,7 @@ const { sendJson, sendError, readJson } = require("./service-http.cjs");
 const { warehouseError } = require("../protocol/warehouse-validation.cjs");
 
 const createWarehouseHttpHandler =
-  ({ warehouseService }) =>
+  ({ warehouseService: sharedWarehouse, warehouseForGroup }) =>
   async (request, response) => {
     if (!isAllowedOrigin(request.headers.origin))
       return sendJson(response, 403, {
@@ -17,7 +17,7 @@ const createWarehouseHttpHandler =
     }
     if (request.method === "OPTIONS") {
       response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-      response.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      response.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-GPO-Group");
       response.writeHead(204);
       response.end();
       return;
@@ -26,6 +26,10 @@ const createWarehouseHttpHandler =
       const url = new URL(request.url, "http://localhost");
       const pathname = url.pathname;
       const live = url.searchParams.get("view") === "live";
+      const groupId = request.user?.group_id;
+      const warehouseService = groupId && warehouseForGroup && url.searchParams.get("workspace") !== "shared"
+        ? warehouseForGroup(groupId)
+        : sharedWarehouse;
       if (request.method === "GET" && pathname === "/api/warehouse")
         return sendJson(response, 200, await warehouseService.get(live));
       if (request.method === "GET" && pathname === "/api/warehouse/history")

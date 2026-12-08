@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validEmail, normalizeEmail, validIdentifier, validateAuth } from "./auth-validation";
+import { validEmail, normalizeEmail, validIdentifier, validateAuth, passwordProblem } from "./auth-validation";
 
 describe("account validation", () => {
   it("accepts normal, numeric, tagged and international-domain email addresses", () => {
@@ -15,6 +15,19 @@ describe("account validation", () => {
   });
   it("validates registration fields", () => {
     expect(validateAuth("register", { email: "wrong", displayName: "bad name", password: "short" })).toMatchObject({ email: expect.any(String), displayName: expect.any(String), password: expect.any(String) });
-    expect(validateAuth("register", { email: "ok@example.com", displayName: "Ivan_42", password: "12345678" })).toEqual({});
+    expect(validateAuth("register", { email: "ok@example.com", displayName: "Ivan_42", password: "rover-route-7" })).toEqual({});
+  });
+  it("rejects weak, blank, repeated and personal passwords", () => {
+    for (const password of ["12345678", "Password", "        ", "aaaaaaaaaa", "ivan_42", "OK@example.com"]) {
+      expect(passwordProblem(password, { displayName: "Ivan_42", email: "ok@example.com" }), password).not.toBe("");
+    }
+    expect(passwordProblem("a".repeat(1025))).not.toBe("");
+    expect(passwordProblem("очень длинный пароль")).toBe("");
+    expect(validateAuth("register", { email: "ok@example.com", displayName: "Ivan_42", password: "ivan_42" }).password).toBeTruthy();
+  });
+  it("checks confirmation and reset links", () => {
+    expect(validateAuth("verify", { token: "x".repeat(43) })).toEqual({});
+    expect(validateAuth("verify", { token: "short" }).token).toBeTruthy();
+    expect(validateAuth("resend", { email: "bad" }).email).toBeTruthy();
   });
 });

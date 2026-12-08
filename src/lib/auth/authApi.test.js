@@ -13,9 +13,9 @@ const expectCode = async (promise, code) => {
 
 describe("authApi.login", () => {
   it("posts JSON credentials and returns the token", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, { token: "abc", expiresAt: "2030-01-01T00:00:00Z", user: { login: "operator" } }));
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, { token: "abc", expiresAt: "2030-01-01T00:00:00Z", user: { login: "operator", role: "admin", permissions: ["users.view"] } }));
     const result = await login({ identifier: "operator@example.com", password: "secret" }, { url: "http://auth.test/login", mock: false, fetchImpl });
-    expect(result).toEqual({ token: "abc", expiresAt: "2030-01-01T00:00:00Z", user: { login: "operator", name: "" } });
+    expect(result).toEqual({ token: "abc", expiresAt: "2030-01-01T00:00:00Z", user: { login: "operator", name: "", role: "admin", permissions: ["users.view"] } });
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe("http://auth.test/login");
     expect(init.method).toBe("POST");

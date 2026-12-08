@@ -14,7 +14,8 @@ const sockets=[];
 let telemetry;
 const simulatorFiles=process.env.SIMULATOR_GPU === "1" ? ["-f","compose.simulator.gpu-wslg.yaml"] : [];
 const compose=(...args)=>new Promise((resolve,reject)=>{
-  const child=spawn("docker",["compose","-p",project,"-f","compose.yaml","-f","compose.simulator.yaml",...simulatorFiles,...args],{cwd:root,windowsHide:true,stdio:"inherit"});
+  const env = {...process.env,DATABASE_URL:"",GPO_ALLOW_UNAUTHENTICATED_ROUTE:"1"};
+  const child=spawn("docker",["compose","-p",project,"-f","compose.yaml","-f","compose.simulator.yaml",...simulatorFiles,...args],{cwd:root,env,windowsHide:true,stdio:"inherit"});
   child.on("error",reject);child.on("exit",code=>code===0 ? resolve() : reject(new Error(`Compose exit ${code}`)));
 });
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));

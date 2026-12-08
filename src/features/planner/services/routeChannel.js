@@ -1,4 +1,5 @@
 import { ROUTE_WS_URL } from "../../../lib/runtimeConfig";
+import { expireSession, routeSocketProtocols } from "../../../lib/auth/authSession";
 
 // Completion acknowledges persistence, not execution by the controller.
 export const sendRouteChannelPayload = (routeSocketRef, payload, { onSent, onError, timeoutMs = 5000 } = {}) =>
@@ -6,7 +7,7 @@ export const sendRouteChannelPayload = (routeSocketRef, payload, { onSent, onErr
     const requestId = payload.requestId || crypto.randomUUID();
     const shared = routeSocketRef.current;
     const temporary = shared?.readyState !== WebSocket.OPEN;
-    const socket = temporary ? new WebSocket(ROUTE_WS_URL) : shared;
+    const socket = temporary ? new WebSocket(ROUTE_WS_URL, routeSocketProtocols()) : shared;
     let settled = false;
     let sent=false;
     const finish = (error, acknowledgement) => {
@@ -30,7 +31,10 @@ export const sendRouteChannelPayload = (routeSocketRef, payload, { onSent, onErr
       let response;
       try { response = JSON.parse(event.data); } catch { return; }
       if (response.type !== "route.ack" || response.requestId !== requestId) return;
-      const message = response.code === "mission_active"
+      if (response.code === "unauthorized") expireSession();
+      const message = response.code === "unauthorized"
+        ? "Сессия завершена. Войдите снова."
+        : response.code === "mission_active"
         ? "Предыдущая миссия ещё активна. Нажмите «Остановить маршрут», дождитесь подтверждения остановки и отправьте маршрут снова."
         : response.error || "Bridge отклонил команду.";
       finish(response.ok ? null : new Error(message), response);

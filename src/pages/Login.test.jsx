@@ -28,12 +28,13 @@ describe("Login", () => {
   let container;
   let root;
 
-  const render = async (loginRequest, { initialEntries = ["/login"], required = true } = {}) => {
+  const confirmed = async () => ({ login: "operator", role: "user", permissions: [] });
+  const render = async (loginRequest, { initialEntries = ["/login"], required = true, checkSession = confirmed, mock = true } = {}) => {
     await act(async () => root.render(
       <MemoryRouter initialEntries={initialEntries}>
         <Routes>
           <Route path="/login" element={<Login loginRequest={loginRequest} mock={false} />} />
-          <Route path="/dashboard" element={<RequireAuth required={required}><div>Планировщик</div></RequireAuth>} />
+          <Route path="/dashboard" element={<RequireAuth required={required} mock={mock} checkSession={checkSession}><div>Планировщик</div></RequireAuth>} />
         </Routes>
       </MemoryRouter>
     ));
@@ -135,5 +136,65 @@ describe("Login", () => {
     saveSession({ token: "abc", user: { login: "operator@example.com" } });
     await render(vi.fn(), { initialEntries: ["/dashboard"], required: true });
     expect(container.textContent).toBe("Планировщик");
+  });
+  it("confirms the email from the link and removes the token from the address", async () => {
+    const verifyEmail = vi.fn().mockResolvedValue({ ok: true });
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={["/login?verify=" + "v".repeat(43)]}>
+        <Routes><Route path="/login" element={<Login loginRequest={vi.fn()} verifyEmail={verifyEmail} mock={false} />} /></Routes>
+      </MemoryRouter>
+    ));
+    expect(verifyEmail).toHaveBeenCalledWith("v".repeat(43));
+    expect(container.querySelector('[role="status"]').textContent).toBe("Почта подтверждена. Теперь можно войти.");
+  });
+
+  it("consumes the single-use verify token once even when StrictMode remounts the page", async () => {
+    const verifyEmail = vi.fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockRejectedValue(new AuthError(AUTH_ERROR_CODES.invalidToken, "", 400));
+    await act(async () => root.render(
+      <React.StrictMode>
+        <MemoryRouter initialEntries={["/login?verify=" + "s".repeat(43)]}>
+          <Routes><Route path="/login" element={<Login loginRequest={vi.fn()} verifyEmail={verifyEmail} mock={false} />} /></Routes>
+        </MemoryRouter>
+      </React.StrictMode>
+    ));
+    expect(verifyEmail).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[role="status"]').textContent).toBe("Почта подтверждена. Теперь можно войти.");
+  });
+
+  it("offers a new confirmation email when the account is not verified", async () => {
+    const loginRequest = vi.fn().mockRejectedValue(new AuthError(AUTH_ERROR_CODES.emailNotVerified, "", 403));
+    await render(loginRequest);
+    await fill("operator", "secret-pass");
+    await submit();
+    expect(alertText()).toContain("Почта ещё не подтверждена");
+    const resend = [...container.querySelectorAll("button")].find(item => item.textContent === "Отправить письмо ещё раз");
+    await act(async () => resend.click());
+    expect(container.querySelector("h1").textContent).toBe("Подтверждение почты");
+    expect(field("email")).not.toBeNull();
+  });
+
+  it("explains rate limiting with the waiting time", async () => {
+    const loginRequest = vi.fn().mockRejectedValue(new AuthError(AUTH_ERROR_CODES.tooManyRequests, "", 429, { retryAfter: 600 }));
+    await render(loginRequest);
+    await fill("operator", "secret-pass");
+    await submit();
+    expect(alertText()).toBe("Слишком много попыток. Попробуйте через 10 мин.");
+  });
+
+  it("returns to sign-in when the server rejects a stored session", async () => {
+    saveSession({ token: "revoked", user: { login: "operator" } });
+    const checkSession = vi.fn().mockRejectedValue(new AuthError(AUTH_ERROR_CODES.invalidCredentials, "", 401));
+    await render(vi.fn(), { initialEntries: ["/dashboard"], checkSession });
+    expect(checkSession).toHaveBeenCalledOnce();
+    expect(field("identifier")).not.toBeNull();
+    expect(getSession()).toBeNull();
+  });
+
+  it("ignores offline mock tokens when the real server is used", async () => {
+    saveSession({ token: "mock-token-1", user: { login: "admin" } });
+    await render(vi.fn(), { initialEntries: ["/dashboard"], mock: false });
+    expect(field("identifier")).not.toBeNull();
   });
 });

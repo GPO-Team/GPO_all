@@ -25,4 +25,10 @@ CREATE TABLE IF NOT EXISTS group_invitations (
 
 CREATE INDEX IF NOT EXISTS group_invitations_invitee_idx ON group_invitations (invitee_id);
 
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version varchar PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO schema_migrations (version) VALUES ('002-accounts') ON CONFLICT DO NOTHING;
+
 COMMIT;

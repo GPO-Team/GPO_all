@@ -51,6 +51,7 @@ export function hasDemo() {
 
 export function saveSession({ token, expiresAt = null, user = {} }) {
   const session = { token, expiresAt, login: user.login || "" };
+  if (user.activeGroupId !== undefined) session.activeGroupId = user.activeGroupId;
   memorySession = session;
   try {
     storage()?.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
@@ -71,9 +72,34 @@ export function clearSession() {
   }
 }
 
-// Заголовок для будущих защищённых запросов; схема передачи токена не согласована.
+export function setActiveGroup(groupId) {
+  const session = getSession();
+  if (!session) return;
+  saveSession({ token: session.token, expiresAt: session.expiresAt,
+    user: { login: session.login, activeGroupId: groupId } });
+}
+
+export const SESSION_EXPIRED_EVENT = "gpo:session-expired";
+
+// Сервер отклонил токен: очищаем сессию и сообщаем RequireAuth, чтобы он отправил на вход.
+export function expireSession() {
+  clearSession();
+  try { globalThis.dispatchEvent?.(new Event(SESSION_EXPIRED_EVENT)); } catch { /* нет window */ }
+}
+
+// WebSocket в браузере не умеет передавать заголовки, поэтому токен уходит как subprotocol.
+export const WS_AUTH_PROTOCOL = "gpo.auth";
+export function routeSocketProtocols(session = getSession()) {
+  if (!session) return [];
+  const protocols = [WS_AUTH_PROTOCOL, `gpo.token.${session.token}`];
+  if (session.activeGroupId !== undefined) protocols.push(`gpo.group.${session.activeGroupId ?? "shared"}`);
+  return protocols;
+}
+
 export function authHeaders(session = getSession()) {
-  return session ? { Authorization: `Bearer ${session.token}` } : {};
+  if (!session) return {};
+  return { Authorization: `Bearer ${session.token}`,
+    ...(session.activeGroupId !== undefined ? { "X-GPO-Group": String(session.activeGroupId ?? "shared") } : {}) };
 }
 
 export function hasAccountSession(session = getSession()) {

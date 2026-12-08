@@ -5,11 +5,11 @@ const cardCls =
 const zoneCardCls =
   "rounded-[16px] border p-3 bg-white shadow-[0_8px_20px_rgba(15,23,42,0.05)]";
 const primaryButtonCls =
-  "rounded-md border border-sky-300 bg-sky-100 px-2.5 py-1.5 text-[11px] font-semibold text-sky-800 shadow-sm transition hover:bg-sky-200";
+  "ui-button ui-button-primary";
 const neutralButtonCls =
-  "rounded-md border border-stone-300 bg-stone-100 px-2.5 py-1.5 text-[11px] font-semibold text-stone-800 shadow-sm transition hover:bg-stone-200";
+  "ui-button ui-button-secondary";
 const dangerButtonCls =
-  "rounded-md border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 shadow-sm transition hover:bg-rose-100";
+  "ui-button ui-button-danger";
 
 export default function PlannerLimitZonesSection({
   activeLimitZoneId,
@@ -42,7 +42,7 @@ export default function PlannerLimitZonesSection({
             <h3 className="text-sm font-semibold text-slate-900">Ограничивающие зоны</h3>
             <div className="mt-1 text-xs text-slate-500">Управление контурами и их статусом</div>
           </div>
-          <button onClick={onCreateZone} className="rounded-xl bg-sky-700 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-800">Новая зона</button>
+          <button onClick={onCreateZone} className="ui-button ui-button-primary shrink-0">Новая зона</button>
         </div>
         <details open className="planner-disclosure">
           <summary className="disclosure-trigger flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-slate-900">
@@ -67,8 +67,8 @@ export default function PlannerLimitZonesSection({
                     </div>
                   </button>
                 </div>
-                <div className="mt-3 grid grid-cols-[1fr_1fr_auto] gap-2">
-                  <button onClick={() => onToggleZoneClosed(zone.id)} className={primaryButtonCls}>{zone.closed ? "Открыть" : "Замкнуть"}</button>
+                <div className="zone-actions">
+                  <button onClick={() => onToggleZoneClosed(zone.id)} disabled={!zone.closed && zone.points.length < 3} className={primaryButtonCls}>{zone.closed ? "Открыть" : "Замкнуть"}</button>
                   <button onClick={() => onClearZone(zone.id)} disabled={!zone.points.length} className={neutralButtonCls}>Очистить зону</button>
                   <button onClick={() => onRemoveZone(zone.id)} className={dangerButtonCls}>Удалить</button>
                 </div>

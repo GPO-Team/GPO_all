@@ -27,10 +27,20 @@ it("checks registration fields and password confirmation before sending", async 
 });
 it("requests recovery without confirming whether the email is registered", async () => {
   const requestPasswordReset = vi.fn().mockResolvedValue({});
-  await act(async () => root.render(<LoginForm onSubmit={vi.fn()} api={{ requestPasswordReset }} />));
+  const api = { requestPasswordReset, passwordRecoveryAvailable: vi.fn().mockResolvedValue(true) };
+  await act(async () => root.render(<LoginForm onSubmit={vi.fn()} api={api} />));
   await click("Забыли пароль?"); await set("email", "user@example.com"); await click("Отправить сообщение");
   expect(requestPasswordReset).toHaveBeenCalledWith("user@example.com");
   expect(container.textContent).toContain("Если аккаунт с такой почтой существует");
+});
+
+it("shows that recovery is unavailable and offers no email submission without SMTP", async () => {
+  const api = { passwordRecoveryAvailable: vi.fn().mockResolvedValue(false) };
+  await act(async () => root.render(<LoginForm onSubmit={vi.fn()} api={api} />));
+  await click("Забыли пароль?");
+  expect(container.textContent).toContain("Восстановление пароля пока недоступно.");
+  expect(container.querySelector('input[name="email"]')).toBeNull();
+  expect(container.querySelector('button[type="submit"]')).toBeNull();
 });
 
 it("accepts a login as well as an email and rejects invalid input", async () => {
@@ -43,17 +53,18 @@ it("accepts a login as well as an email and rejects invalid input", async () => 
   expect(onSubmit).toHaveBeenCalledWith({ identifier: "Ivan_42", password: "password" });
 });
 
-it("reveals a password only while the eye button is hovered or focused", async () => {
+it("toggles password visibility by click with an accessible state", async () => {
   await act(async () => root.render(<LoginForm onSubmit={vi.fn()} />));
   const input = container.querySelector('input[name="password"]');
   const reveal = container.querySelector('button[aria-label="Показать пароль"]');
   expect(input.type).toBe("password");
-  await act(async () => reveal.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
-  expect(input.type).toBe("text");
-  await act(async () => reveal.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })));
-  expect(input.type).toBe("password");
   await act(async () => reveal.focus());
-  expect(input.type).toBe("text");
-  await act(async () => reveal.blur());
   expect(input.type).toBe("password");
+  await act(async () => reveal.click());
+  expect(input.type).toBe("text");
+  expect(reveal.getAttribute("aria-label")).toBe("Скрыть пароль");
+  expect(reveal.getAttribute("aria-pressed")).toBe("true");
+  await act(async () => reveal.click());
+  expect(input.type).toBe("password");
+  expect(reveal.getAttribute("aria-pressed")).toBe("false");
 });

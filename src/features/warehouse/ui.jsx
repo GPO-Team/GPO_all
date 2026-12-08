@@ -1,7 +1,7 @@
 const buttonBase =
-  "inline-flex min-h-10 items-center justify-center rounded-xl border px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
-export const buttonClass = `${buttonBase} border-stone-300 bg-white text-slate-700 hover:border-orange-400 hover:bg-orange-50`;
-export const primaryClass = `${buttonBase} !border-slate-900 !bg-slate-900 !text-white hover:!bg-slate-700`;
+  "ui-button";
+export const buttonClass = `${buttonBase} ui-button-secondary`;
+export const primaryClass = `${buttonBase} ui-button-primary`;
 
 export function Button({ primary, className = "", ...props }) {
   return (
@@ -22,7 +22,7 @@ export function Field({ label, value, onChange, type = "number", ...props }) {
         type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1.5 w-full min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100 disabled:bg-stone-100"
+        className="ui-input mt-1.5 w-full min-w-0"
         step={type === "number" ? "any" : undefined}
         {...props}
       />

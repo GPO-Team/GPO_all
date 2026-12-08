@@ -47,6 +47,15 @@ services:
       <<: *client
       MISSION_STATE_DIR: /data/missions
       DATABASE_URL: ${DATABASE_URL:-}
+      AUTH_REQUIRE_EMAIL_VERIFICATION: ${AUTH_REQUIRE_EMAIL_VERIFICATION:-1}
+      GPO_ALLOW_UNAUTHENTICATED_ROUTE: ${GPO_ALLOW_UNAUTHENTICATED_ROUTE:-0}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://127.0.0.1:8080}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-0}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     secrets: [gateway_token]
     extra_hosts: ['host.docker.internal:host-gateway']
     volumes: [missions:/data/missions]

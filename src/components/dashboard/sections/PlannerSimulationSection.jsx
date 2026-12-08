@@ -36,29 +36,33 @@ function SimulationImage({large=false}) {
     </div>
     {pending && <p className="mb-2 text-xs text-slate-600" role="status">Изменяем скорость…</p>}
     {error && <p className="mb-2 text-xs text-red-700" role="alert">{error}</p>}
-    <div className={large ? "min-h-[320px] flex-1 overflow-hidden rounded-lg bg-slate-950" : "aspect-video overflow-hidden rounded-lg bg-slate-950"}>
-      <iframe ref={frame} title="Робот в симуляторе Webots" className="h-full w-full border-0" allow="fullscreen"/>
+    <div className={`simulation-frame ${large ? "min-h-[320px] flex-1" : "aspect-video"}`}>
+      <iframe ref={frame} title="Робот в симуляторе Webots" className={`h-full w-full border-0 ${status !== "connected" ? "invisible" : ""}`} allow="fullscreen"/>
+      {status !== "connected" && <div className="simulation-placeholder">
+        <p>{status === "connecting" ? "Подключаем симуляцию…" : "Симуляция недоступна"}</p>
+        <p className="simulation-help">Откройте мир в Webots. Карта и настройки маршрута доступны во время подключения.</p>
+        {status !== "connecting" && <button className="ui-button ui-button-secondary" onClick={()=>connection.current?.reconnect()}>Повторить подключение</button>}
+      </div>}
     </div>
   </>;
 }
 
-export default function PlannerSimulationSection({large=false}) {
+export default function PlannerSimulationSection({large=false, expanded=false, onExpand}) {
   const [open,setOpen]=useState(large);
-  const [expanded,setExpanded]=useState(false);
   const expandButton=useRef(null);
   useEffect(()=>{
     if(!expanded)return;
-    const close=event=>{if(event.key==="Escape"){setExpanded(false);expandButton.current?.focus();}};
+    const close=event=>{if(event.key==="Escape"){onExpand?.();expandButton.current?.focus();}};
     window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);
-  },[expanded]);
-  return <section role={expanded?"dialog":undefined} aria-modal={expanded?true:undefined} aria-label={expanded?"Расширенная симуляция":undefined} className={`${large ? "flex h-full min-h-0 flex-col" : ""} ${expanded?"simulation-expanded":""} rounded-[18px] border border-sky-100 bg-white p-4`}>
+  },[expanded,onExpand]);
+  return <section aria-label="Симуляция Webots" className={`${large || expanded ? "flex h-full min-h-0 flex-col" : ""} rounded-[18px] border border-sky-100 bg-white p-4`}>
     <div className="flex items-center justify-between gap-3">
     {large ? <h2 className="text-sm font-semibold">Симуляция Webots</h2> :
     <button type="button" aria-expanded={open} onClick={()=>setOpen(value=>!value)} className="w-full text-left text-sm font-semibold">
       {open ? "Скрыть симуляцию" : "Показать симуляцию"}
     </button>}
-    <button ref={expandButton} type="button" onClick={()=>{setOpen(true);setExpanded(value=>!value);}} className="rounded-lg border border-sky-200 px-3 py-2 text-xs font-semibold text-sky-800">{expanded?"Вернуть в дашборд":"Развернуть симуляцию"}</button>
+    {onExpand && <button ref={expandButton} type="button" aria-expanded={expanded} onClick={()=>{setOpen(true);onExpand();}} className="rounded-lg border border-sky-200 px-3 py-2 text-xs font-semibold text-sky-800">{expanded?"Свернуть":"Раскрыть"}</button>}
     </div>
-    {open && <div className={large||expanded?"mt-3 flex min-h-0 flex-1 flex-col":"mt-3"}><SimulationImage large={large||expanded}/></div>}
+    {(open || expanded) && <div className={large||expanded?"mt-3 flex min-h-0 flex-1 flex-col":"mt-3"}><SimulationImage large={large||expanded}/></div>}
   </section>;
 }
