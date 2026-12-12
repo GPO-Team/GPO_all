@@ -3,6 +3,7 @@
 #include "controller_app_config.h"
 #include "controller_app_internal.h"
 #include "controller_camera_runtime.h"
+#include "controller_dwa_planner.h"
 #include "controller_input_orchestration.h"
 #include "controller_input_runtime.h"
 #include "controller_io.h"
@@ -13,6 +14,7 @@
 #include "controller_navigation_runtime.h"
 #include "controller_object_transfer_runtime.h"
 #include "controller_delivery.h"
+#include "controller_path_planner.h"
 #include "controller_transfer_route.h"
 #include "controller_paths.h"
 #include "controller_route_zone_reload_service.h"
@@ -72,20 +74,20 @@ static void camera_runtime_merge_obstacle(
 
 static void init_camera_runtime(void) {
   const ControllerCameraRuntimeConfig config = {
-      TIME_STEP,
-      CAMERA_CAPTURE_INTERVAL,
-      CAMERA_WRITE_INTERVAL,
-      CAMERA_FRAME_WIDTH,
-      CAMERA_FRAME_HEIGHT,
+      control_config.time_step_ms,
+      control_config.schedule.lifecycle.camera_capture_interval,
+      control_config.schedule.lifecycle.camera_write_interval,
+      control_config.geometry.camera_default_width,
+      control_config.geometry.camera_default_height,
       CAMERA_MAX_VIRTUAL_CLUSTERS,
-      1.05,
-      CAMERA_OBSTACLE_MIN_SCORE,
-      CAMERA_RANGE_FALLBACK_M,
+      control_config.geometry.camera_default_fov_rad,
+      control_config.perception.camera_min_score,
+      control_config.perception.camera_range_fallback_m,
       CAMERA_RANGE_SEARCH_WINDOW_RAD,
       LIDAR_MIN_TRACE_RANGE,
       LIDAR_MAX_TRACE_RANGE,
-      LIDAR_TRACK_CAUTION_RANGE,
-      LIDAR_AVOID_STOP_RANGE,
+      control_config.navigation.lidar_caution_range_m,
+      control_config.navigation.lidar_stop_range_m,
       CAMERA_FREE_RAY_MIN_RANGE_M,
       CAMERA_FRAME_BMP_PATH,
       CAMERA_FRAME_BMP_TEMP_PATH,
@@ -230,8 +232,6 @@ static void run_control_cycle(void) {
   }
   control_config.navigation.runtime.position_tolerance = transferring ? 0.005 : 0.05;
   control_config.navigation.runtime.heading_tolerance_rad = transferring ? 0.02 : 0.08;
-  control_config.navigation.tracking.position_tolerance = transferring ? 0.005 : 0.05;
-  control_config.navigation.tracking.heading_tolerance_rad = transferring ? 0.02 : 0.08;
   if(transferring && (object_transfer_runtime.service.state.stage == CONTROLLER_TRANSFER_TRANSPORTING ||
       object_transfer_runtime.service.state.stage == CONTROLLER_TRANSFER_APPROACHING_OBJECT)) {
     if(!controller_object_transfer_runtime_allows_navigation(&object_transfer_runtime)) {
@@ -252,31 +252,87 @@ static void run_control_cycle(void) {
       const auto &target=controller_runtime.route.waypoints[controller_runtime.current_waypoint_index];
       const double dx=target.x-x,dy=target.z-y;
       const double distance=std::hypot(dx,dy);
-      bool blocked=false;
       const auto &cargo=object_transfer_runtime.service.state;
-      for(int i=0;i<perception_runtime.trace_count;++i) {
-        const auto &point=perception_runtime.trace[i];
-        if(wb_robot_get_time()-point.last_seen_time>2.0) continue;
-        if(std::hypot(point.x-cargo.object_pose[0],point.y-cargo.object_pose[1])<0.20) continue;
-        const double along=((point.x-x)*dx+(point.y-y)*dy)/std::fmax(distance,1e-9);
-        const double across=std::fabs((point.x-x)*dy-(point.y-y)*dx)/std::fmax(distance,1e-9);
-        if(along>0 && along<std::fmin(distance+0.5,0.75) &&
-            across<((cargo.attached || cargo.on_platform) ? 0.50 : 0.36)) {blocked=true;break;}
-      }
-      if(blocked) {
-        controller_object_transfer_runtime_hold(&object_transfer_runtime,"transport_obstacle");
-        return;
-      }
       const bool carrying=cargo.attached || cargo.on_platform;
+      const int final_waypoint =
+          controller_runtime.current_waypoint_index + 1 == controller_runtime.route.count;
       webots_adapter.drive_config.acceleration_limit_rad_s2=cargo.on_platform ? 6.0 : carrying ? 4.0 : 8.0;
       webots_adapter.drive_config.deceleration_limit_rad_s2=8.0;
       double linear_limit=0,angular_limit=0;
       controller_delivery_motion_limits(carrying,cargo.on_platform,
           active_linear_speed_limit,active_angular_speed_limit,&linear_limit,&angular_limit);
-      const auto velocity=controller_transfer_route_velocity(dx,dy,heading,target.heading_rad,
-          controller_runtime.current_waypoint_index+1==controller_runtime.route.count,
-          linear_limit,angular_limit);
-      controller_webots_adapter_apply_velocity(&webots_adapter,velocity.vx,velocity.vy,velocity.omega);
+      if (final_waypoint && distance < 0.08) {
+        const auto velocity=controller_transfer_route_velocity(dx,dy,heading,target.heading_rad,
+            final_waypoint,linear_limit,angular_limit);
+        controller_webots_adapter_apply_velocity(&webots_adapter,velocity.vx,velocity.vy,velocity.omega);
+      } else {
+        double subgoal_x = target.x;
+        double subgoal_z = target.z;
+        int detour_active = 0;
+        if (!final_waypoint || distance >= 0.65 || carrying) {
+          ControllerPathPlannerConfig path_cfg = controller_path_planner_default_config();
+          path_cfg.robot_clearance_m = carrying ? 0.28 : 0.22;
+          ControllerPathPlannerOutput path_out = {};
+          const ControllerPathStatus path_status = controller_path_planner_evaluate(
+              &controller_runtime.path_planner,
+              &mapping_runtime.occupancy_grid,
+              &controller_runtime.limit_zones,
+              -1,
+              controller_runtime.current_waypoint_index,
+              x,
+              y,
+              target.x,
+              target.z,
+              0,
+              &path_cfg,
+              &path_out);
+          if (path_status == CONTROLLER_PATH_DETOUR) {
+            subgoal_x = path_out.subgoal_x;
+            subgoal_z = path_out.subgoal_z;
+            detour_active = path_out.detour_active;
+          }
+        }
+        ControllerDwaConfig dwa_cfg = controller_dwa_default_config();
+        dwa_cfg.control_dt_s = (double)TIME_STEP / 1000.0;
+        dwa_cfg.footprint_margin_m = 0.015;
+        dwa_cfg.wheel_radius = control_config.drive.wheel_radius;
+        dwa_cfg.wheel_coupling =
+            control_config.drive.wheel_base_longitudinal + control_config.drive.wheel_base_lateral;
+        dwa_cfg.max_wheel_speed_rad_s = control_config.drive.max_wheel_speed_rad_s;
+        ControllerDwaInput dwa_input = {};
+        dwa_input.x = x;
+        dwa_input.z = y;
+        dwa_input.heading = heading;
+        dwa_input.subgoal_x = subgoal_x;
+        dwa_input.subgoal_z = subgoal_z;
+        dwa_input.target_x = target.x;
+        dwa_input.target_z = target.z;
+        dwa_input.segment_start_x = controller_runtime.navigation_segment_start_x;
+        dwa_input.segment_start_z = controller_runtime.navigation_segment_start_z;
+        dwa_input.is_final_waypoint = final_waypoint;
+        dwa_input.detour_active = detour_active;
+        dwa_input.max_linear_speed = linear_limit;
+        dwa_input.max_angular_speed = angular_limit;
+        dwa_input.grid = &mapping_runtime.occupancy_grid;
+        dwa_input.zones = &controller_runtime.limit_zones;
+        dwa_input.room_zone_index = -1;
+        dwa_input.lidar_ranges = controller_webots_sensors_lidar_ranges(&webots_sensors);
+        dwa_input.lidar_resolution = perception_runtime.lidar.resolution;
+        dwa_input.lidar_fov = perception_runtime.lidar.fov;
+        dwa_input.lidar_local_x = control_config.geometry.lidar_local_x_m;
+        dwa_input.lidar_local_y = control_config.geometry.lidar_local_y_m;
+        dwa_input.ignore_obstacle_x = cargo.object_pose[0];
+        dwa_input.ignore_obstacle_z = cargo.object_pose[1];
+        dwa_input.ignore_obstacle_radius = 0.24;
+        ControllerDwaOutput dwa_out = {};
+        controller_dwa_planner_step(&controller_runtime.dwa, &dwa_input, &dwa_cfg, &dwa_out);
+        if (dwa_out.dead_end_blocked) {
+          controller_object_transfer_runtime_hold(&object_transfer_runtime, "transport_obstacle");
+          return;
+        }
+        controller_webots_adapter_apply_velocity(
+            &webots_adapter, dwa_out.linear_speed, 0.0, dwa_out.angular_speed);
+      }
       set_status("transporting_object");
     }
   } else if (controller_object_transfer_runtime_allows_navigation(&object_transfer_runtime))
@@ -391,6 +447,8 @@ int controller_app_lifecycle_run(int argc, char **argv) {
       .camera_cell_size = CAMERA_MAP_CELL_SIZE,
   };
   controller_mapping_runtime_init(&mapping_runtime, &mapping_config);
+  const ControllerOccupancyGridConfig occ_config = controller_occupancy_grid_default_config();
+  controller_mapping_runtime_init_occupancy_grid(&mapping_runtime, &occ_config);
   controller_mapping_survey_safety_service_init(
       &mapping_survey_safety_service,
       &controller_runtime,
@@ -484,6 +542,7 @@ int controller_app_lifecycle_run(int argc, char **argv) {
   }
 
   controller_mapping_runtime_write(&mapping_runtime, 1);
+  controller_mapping_runtime_shutdown(&mapping_runtime);
   controller_webots_zone_sync_remove_all(&webots_zone_sync);
   wb_robot_cleanup();
   return 0;

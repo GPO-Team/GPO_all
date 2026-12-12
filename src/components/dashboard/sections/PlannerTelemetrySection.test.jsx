@@ -42,4 +42,41 @@ describe("robot telemetry", () => {
     expect(html).not.toContain("NaN");
     expect(html).not.toContain("null");
   });
+
+  it("clears the camera object badge when the object leaves the frame", () => {
+    const withObject = normalizeTelemetry({
+      type: "telemetry",
+      pose: { x: 1, y: 2 },
+      perception: {
+        camera: {
+          enabled: true,
+          width: 320,
+          height: 180,
+          obstacleVisible: true,
+          obstacleScore: 0.94,
+          detectionCount: 2158,
+        },
+      },
+    });
+    expect(renderToStaticMarkup(<PlannerTelemetrySection telemetry={withObject} />)).toContain("объект 94%");
+
+    const cleared = normalizeTelemetry(
+      {
+        type: "telemetry",
+        pose: { x: 1, y: 2 },
+        perception: {
+          camera: {
+            enabled: true,
+            width: 320,
+            height: 180,
+            obstacleVisible: false,
+          },
+        },
+      },
+      withObject
+    );
+    const html = renderToStaticMarkup(<PlannerTelemetrySection telemetry={cleared} />);
+    expect(html).not.toContain("объект 94%");
+    expect(html).toContain("320×180");
+  });
 });

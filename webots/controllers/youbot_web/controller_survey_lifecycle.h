@@ -18,24 +18,10 @@ typedef struct {
   void (*merge_map)(void *context);
   int (*generate)(void *context);
   int (*load_route)(void *context, RouteData *route);
-  int (*find_escape)(void *context, SurveyPoint robot, int start_index);
   void (*reset_navigation)(void *context);
   void (*clear_error)(void *context);
   void (*mark_replanned)(void *context);
 } ControllerSurveyReplanCallbacks;
-
-typedef struct {
-  void (*merge_map)(void *context);
-  int (*find_escape)(void *context, SurveyPoint robot, int start_index);
-  void (*clear_navigation)(void *context);
-  void (*begin_navigation)(
-      void *context, int waypoint_index, SurveyPoint robot);
-  void (*update_distance)(
-      void *context, int waypoint_index, SurveyPoint robot);
-  void (*clear_error)(void *context);
-  void (*mark_skipped)(void *context);
-  int (*replan)(void *context);
-} ControllerSurveyOrbitCallbacks;
 
 void controller_survey_lifecycle_accept_route(
     RouteData *active_route,
@@ -63,15 +49,6 @@ int controller_survey_lifecycle_replan(
     ControllerMappingSurveyState *state,
     int cooldown_steps,
     const ControllerSurveyReplanCallbacks *callbacks,
-    void *context);
-
-int controller_survey_lifecycle_escape_orbit(
-    SurveyPoint robot,
-    int route_count,
-    int *current_waypoint_index,
-    ControllerMappingSurveyState *state,
-    int cooldown_steps,
-    const ControllerSurveyOrbitCallbacks *callbacks,
     void *context);
 
 #endif

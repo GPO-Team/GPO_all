@@ -45,8 +45,6 @@ void controller_lidar_trace_append(
 
   if (nearest_index >= 0) {
     ObstacleTracePoint *point = &trace[nearest_index];
-    point->x = point->x * 0.68 + x * 0.32;
-    point->y = point->y * 0.68 + y * 0.32;
     point->last_seen_time = now_time;
     if (point->hit_count < 255) point->hit_count += 1;
     return;

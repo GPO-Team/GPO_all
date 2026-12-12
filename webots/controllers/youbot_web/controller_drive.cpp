@@ -19,12 +19,30 @@ void controller_drive_step(
   target[2] = (vx - vy + config->wheel_coupling * omega) / config->wheel_radius;
   target[3] = (vx + vy - config->wheel_coupling * omega) / config->wheel_radius;
 
+  double max_wheel = 0.0;
+  for (int i = 0; i < 4; ++i) {
+    const double abs_speed = fabs(target[i]);
+    if (abs_speed > max_wheel) max_wheel = abs_speed;
+  }
+  if (config->max_wheel_speed_rad_s > 0.0 &&
+      max_wheel > config->max_wheel_speed_rad_s) {
+    const double scale = max_wheel / config->max_wheel_speed_rad_s;
+    for (int i = 0; i < 4; ++i) {
+      target[i] = clamp_value(
+          target[i] / scale,
+          -config->max_wheel_speed_rad_s,
+          config->max_wheel_speed_rad_s);
+    }
+  }
+
   for (int i = 0; i < 4; ++i) {
     if (!enabled[i]) continue;
-    target[i] = clamp_value(
-        target[i],
-        -config->max_wheel_speed_rad_s,
-        config->max_wheel_speed_rad_s);
+    if (config->max_wheel_speed_rad_s > 0.0) {
+      target[i] = clamp_value(
+          target[i],
+          -config->max_wheel_speed_rad_s,
+          config->max_wheel_speed_rad_s);
+    }
     const double speed_diff = target[i] - applied_wheel_speeds[i];
     const int accelerating =
         fabs(target[i]) >= fabs(applied_wheel_speeds[i]) &&

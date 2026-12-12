@@ -3,7 +3,6 @@
 
 #include "controller_navigation_route.h"
 #include "controller_navigation_session.h"
-#include "controller_navigation_motion_service.h"
 #include "controller_navigation_zone_guard.h"
 
 typedef struct {
@@ -13,11 +12,6 @@ typedef struct {
 typedef struct {
   ControllerNavigationRouteOutput route;
 } ControllerNavigationServiceRouteOutput;
-
-typedef struct {
-  int final_alignment;
-  ControllerNavigationMotionServiceOutput motion;
-} ControllerNavigationServiceMotionOutput;
 
 typedef enum {
   CONTROLLER_NAVIGATION_FRAME_WAIT_FOR_ROUTE = 0,
@@ -81,11 +75,6 @@ ControllerNavigationZoneDecision controller_navigation_service_guard_route(
     int mapping_survey,
     int mapping_survey_room_zone_index,
     int has_next_waypoint);
-int controller_navigation_service_calculate_motion(
-    const ControllerNavigationTrackingConfig *tracking_config,
-    const ControllerNavigationLidarConfig *lidar_config,
-    const ControllerNavigationMotionServiceInput *input,
-    ControllerNavigationServiceMotionOutput *output);
 ControllerNavigationServiceFrameDecision controller_navigation_service_process_frame(
     const ControllerNavigationServiceFrameInput *input,
     ControllerNavigationServiceFrameOutput *output);

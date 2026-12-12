@@ -53,3 +53,29 @@ it("preserves object transfer measured diagnostics", () => {
  const objectTransfer={missionId:"transfer",status:"running",manipulator:{jointPositions:[0,1,2,3,4]}};
  expect(normalizeTelemetry({pose:{x:0,y:0,z:0,yaw:0},objectTransfer}).objectTransfer).toEqual(objectTransfer);
 });
+
+it("resets camera detection fields to zero when obstacleVisible is false", () => {
+  const telemetry = normalizeTelemetry({
+    pose: { x: 0, y: 0, z: 0, yaw: 0 },
+    perception: {
+      camera: {
+        enabled: true,
+        obstacleVisible: false,
+        obstacleScore: 0.94,
+        obstacleOffset: -0.2,
+        obstacleAngle: 0.1,
+        obstacleRange: 1.5,
+        detectionCount: 2158,
+      },
+    },
+  });
+
+  expect(telemetry.camera).toMatchObject({
+    obstacleVisible: false,
+    obstacleScore: 0,
+    obstacleOffset: 0,
+    obstacleAngle: 0,
+    obstacleRange: 0,
+    detectionCount: 0,
+  });
+});

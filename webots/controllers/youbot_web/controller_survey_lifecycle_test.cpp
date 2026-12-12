@@ -37,33 +37,7 @@ static int generate_replan(void *context) {
   record(context, 'G');
   return 1;
 }
-static int find_escape(void *context, SurveyPoint robot, int start_index) {
-  assert(robot.x == 2.0 && robot.y == 3.0 && start_index == 0);
-  record(context, 'E');
-  return 2;
-}
 static void mark_replanned(void *context) { record(context, 'T'); }
-static int find_orbit_escape(void *context, SurveyPoint robot, int start_index) {
-  (void)robot;
-  record(context, 'E');
-  return start_index == 5 ? -1 : 8;
-}
-static void clear_navigation(void *context) { record(context, 'C'); }
-static void begin_navigation(void *context, int waypoint_index, SurveyPoint robot) {
-  (void)robot;
-  assert(waypoint_index == 8);
-  record(context, 'B');
-}
-static void update_distance(void *context, int waypoint_index, SurveyPoint robot) {
-  (void)robot;
-  assert(waypoint_index == 8);
-  record(context, 'D');
-}
-static void mark_skipped(void *context) { record(context, 'T'); }
-static int fallback_replan(void *context) {
-  record(context, 'R');
-  return 1;
-}
 
 int main(void) {
   RouteData active = {0};
@@ -142,7 +116,6 @@ int main(void) {
       merge_map,
       generate_replan,
       load,
-      find_escape,
       reset_navigation,
       clear_error,
       mark_replanned,
@@ -160,42 +133,13 @@ int main(void) {
       25,
       &replan_callbacks,
       &start_context));
-  assert(active.count == 3 && waypoint_index == 2 && !route_finished);
+  assert(active.count == 3 && waypoint_index == 0 && !route_finished);
   assert(strcmp(active.command_id, "survey-1") == 0);
   assert(state.route_active && state.replan_cooldown_steps == 25);
-  assert(start_context.count == 7);
+  assert(start_context.count == 6);
   assert(start_context.calls[0] == 'M' && start_context.calls[1] == 'G' &&
-      start_context.calls[2] == 'L' && start_context.calls[3] == 'E' &&
-      start_context.calls[4] == 'N' && start_context.calls[5] == 'C' &&
-      start_context.calls[6] == 'T');
-
-  const ControllerSurveyOrbitCallbacks orbit_callbacks = {
-      merge_map,
-      find_orbit_escape,
-      clear_navigation,
-      begin_navigation,
-      update_distance,
-      clear_error,
-      mark_skipped,
-      fallback_replan,
-  };
-  start_context = StartContext{0};
-  active.count = 12;
-  waypoint_index = 5;
-  assert(controller_survey_lifecycle_escape_orbit(
-      SurveyPoint{2.0, 3.0},
-      active.count,
-      &waypoint_index,
-      &state,
-      30,
-      &orbit_callbacks,
-      &start_context));
-  assert(waypoint_index == 8 && state.replan_cooldown_steps == 30);
-  assert(start_context.count == 8);
-  assert(start_context.calls[0] == 'M' && start_context.calls[1] == 'E' &&
-      start_context.calls[2] == 'E' && start_context.calls[3] == 'C' &&
-      start_context.calls[4] == 'B' && start_context.calls[5] == 'D' &&
-      start_context.calls[6] == 'C' && start_context.calls[7] == 'T');
+      start_context.calls[2] == 'L' && start_context.calls[3] == 'N' &&
+      start_context.calls[4] == 'C' && start_context.calls[5] == 'T');
 
   puts("controller_survey_lifecycle_test: OK");
   return 0;

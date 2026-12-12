@@ -25,6 +25,10 @@ int main(void) {
   snapshot.camera.mode = "webots_camera";
   snapshot.camera.frame_file = "camera_frame.bmp";
   snapshot.camera.mime_type = "image/bmp";
+  snapshot.camera.obstacle_visible = 0;
+  snapshot.camera.obstacle_score = 0.94;
+  snapshot.camera.obstacle_range = 1.5;
+  snapshot.camera.detection_count = 42;
   snapshot.trace_points = trace;
   snapshot.trace_point_count = 1;
   snapshot.route_waypoints = route;
@@ -87,6 +91,10 @@ int main(void) {
   if (!strstr(json, "\"cancelPending\": true")) return 23;
   if (!strstr(json, "\"objectPosition\": {\"x\": 0.000000, \"y\": 0.000000, \"z\": 0.120000}")) return 24;
   if (!strstr(json, "\"resumeResult\": {\"requestId\": \"resume-42\", \"recoveryEpoch\": 2, \"errorCode\": \"invalid_sensor\"}")) return 26;
+  if (!strstr(json, "\"obstacleVisible\": false")) return 27;
+  if (!strstr(json, "\"obstacleScore\": 0.000000")) return 28;
+  if (!strstr(json, "\"obstacleRange\": 0.000000")) return 29;
+  if (!strstr(json, "\"detectionCount\": 0")) return 30;
   free(json);
   if (fopen(temp_path, "rb") != NULL) return 11;
   return 0;

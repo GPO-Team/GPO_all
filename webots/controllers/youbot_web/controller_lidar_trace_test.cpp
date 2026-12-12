@@ -15,7 +15,7 @@ int main(void) {
 
   controller_lidar_trace_append(trace, &trace_count, 2, 0.10, 1.05, 2.0, 4.0);
   if (trace_count != 1 || trace[0].hit_count != 2) return 2;
-  if (!nearly_equal(trace[0].x, 1.016) || !nearly_equal(trace[0].last_seen_time, 4.0)) return 3;
+  if (!nearly_equal(trace[0].x, 1.0) || !nearly_equal(trace[0].last_seen_time, 4.0)) return 3;
 
   controller_lidar_trace_append(trace, &trace_count, 2, 0.10, 3.0, 4.0, 5.0);
   controller_lidar_trace_append(trace, &trace_count, 2, 0.10, 6.0, 7.0, 6.0);

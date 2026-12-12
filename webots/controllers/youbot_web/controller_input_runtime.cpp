@@ -29,8 +29,16 @@ void spawn_runtime_obstacle(const RuntimeCommand *command) {
     RuntimeCommand geometry = {0};
     if (controller_webots_simulation_get_obstacle_geometry(command->obstacle_id, &geometry)) {
       const double margin = 0.25;
+      controller_occupancy_grid_forget_rectangle(
+          &mapping_runtime.occupancy_grid,
+          geometry.x,
+          geometry.y,
+          geometry.size_x,
+          geometry.size_y,
+          margin);
       controller_mapping_store_forget_rectangle(&mapping_store,
           geometry.x, geometry.y, geometry.size_x, geometry.size_y, margin);
+      controller_mapping_runtime_sync_projections(&mapping_runtime);
       int kept = 0;
       for (int i = 0; i < perception_runtime.trace_count; ++i) {
         const auto &point = perception_runtime.trace[i];

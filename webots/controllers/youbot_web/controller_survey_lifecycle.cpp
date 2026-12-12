@@ -69,11 +69,12 @@ int controller_survey_lifecycle_replan(
     int cooldown_steps,
     const ControllerSurveyReplanCallbacks *callbacks,
     void *context) {
+  (void)robot;
   if (!active_route || !current_waypoint_index || !route_finished || !state ||
       !callbacks || !callbacks->merge_map || !callbacks->generate ||
-      !callbacks->load_route || !callbacks->find_escape ||
-      !callbacks->reset_navigation || !callbacks->clear_error ||
-      !callbacks->mark_replanned || !state->route_active) {
+      !callbacks->load_route || !callbacks->reset_navigation ||
+      !callbacks->clear_error || !callbacks->mark_replanned ||
+      !state->route_active) {
     return 0;
   }
 
@@ -90,46 +91,12 @@ int controller_survey_lifecycle_replan(
 
   strcpy(loaded_route.command_id, active_route->command_id);
   *active_route = loaded_route;
-  const int escape_index = callbacks->find_escape(context, robot, 0);
-  *current_waypoint_index = escape_index >= 0 ? escape_index : 0;
+  *current_waypoint_index = 0;
   *route_finished = 0;
   controller_mapping_survey_state_activate_route(state, state->mode);
   callbacks->reset_navigation(context);
   state->replan_cooldown_steps = cooldown_steps;
   callbacks->clear_error(context);
   callbacks->mark_replanned(context);
-  return 1;
-}
-
-int controller_survey_lifecycle_escape_orbit(
-    SurveyPoint robot,
-    int route_count,
-    int *current_waypoint_index,
-    ControllerMappingSurveyState *state,
-    int cooldown_steps,
-    const ControllerSurveyOrbitCallbacks *callbacks,
-    void *context) {
-  if (!current_waypoint_index || !state || !state->route_active || !callbacks ||
-      !callbacks->merge_map || !callbacks->find_escape ||
-      !callbacks->clear_navigation || !callbacks->begin_navigation ||
-      !callbacks->update_distance || !callbacks->clear_error ||
-      !callbacks->mark_skipped || !callbacks->replan) {
-    return 0;
-  }
-
-  callbacks->merge_map(context);
-  int escape_index = callbacks->find_escape(context, robot, *current_waypoint_index);
-  if (escape_index < 0 && *current_waypoint_index + 1 < route_count) {
-    escape_index = callbacks->find_escape(context, robot, *current_waypoint_index + 1);
-  }
-  if (escape_index < 0) return callbacks->replan(context);
-
-  *current_waypoint_index = escape_index;
-  callbacks->clear_navigation(context);
-  callbacks->begin_navigation(context, escape_index, robot);
-  state->replan_cooldown_steps = cooldown_steps;
-  callbacks->update_distance(context, escape_index, robot);
-  callbacks->clear_error(context);
-  callbacks->mark_skipped(context);
   return 1;
 }

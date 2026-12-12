@@ -109,6 +109,12 @@ int controller_telemetry_write_snapshot(
   fprintf(file, "      \"rightMinRange\": %.3f\n    },\n", lidar->right_min_range);
 
   const ControllerTelemetryCamera *camera = &snapshot->camera;
+  const int camera_obstacle_visible = camera->obstacle_visible ? 1 : 0;
+  const double camera_obstacle_score = camera_obstacle_visible ? camera->obstacle_score : 0.0;
+  const double camera_obstacle_offset = camera_obstacle_visible ? camera->obstacle_offset : 0.0;
+  const double camera_obstacle_angle = camera_obstacle_visible ? camera->obstacle_angle : 0.0;
+  const double camera_obstacle_range = camera_obstacle_visible ? camera->obstacle_range : 0.0;
+  const int camera_detection_count = camera_obstacle_visible ? camera->detection_count : 0;
   fprintf(file, "    \"camera\": {\n");
   fprintf(file, "      \"enabled\": %s,\n", json_bool(camera->enabled));
   fprintf(file, "      \"width\": %d,\n      \"height\": %d,\n", camera->width, camera->height);
@@ -118,12 +124,12 @@ int controller_telemetry_write_snapshot(
   fprintf(file, "      \"mimeType\": \"%s\",\n", safe_text(camera->mime_type));
   fprintf(file, "      \"frameSequence\": %d,\n", camera->frame_sequence);
   fprintf(file, "      \"capturedAt\": %.6f,\n", camera->captured_at);
-  fprintf(file, "      \"obstacleVisible\": %s,\n", json_bool(camera->obstacle_visible));
-  fprintf(file, "      \"obstacleScore\": %.6f,\n", camera->obstacle_score);
-  fprintf(file, "      \"obstacleOffset\": %.6f,\n", camera->obstacle_offset);
-  fprintf(file, "      \"obstacleAngle\": %.6f,\n", camera->obstacle_angle);
-  fprintf(file, "      \"obstacleRange\": %.6f,\n", camera->obstacle_range);
-  fprintf(file, "      \"detectionCount\": %d\n    },\n", camera->detection_count);
+  fprintf(file, "      \"obstacleVisible\": %s,\n", json_bool(camera_obstacle_visible));
+  fprintf(file, "      \"obstacleScore\": %.6f,\n", camera_obstacle_score);
+  fprintf(file, "      \"obstacleOffset\": %.6f,\n", camera_obstacle_offset);
+  fprintf(file, "      \"obstacleAngle\": %.6f,\n", camera_obstacle_angle);
+  fprintf(file, "      \"obstacleRange\": %.6f,\n", camera_obstacle_range);
+  fprintf(file, "      \"detectionCount\": %d\n    },\n", camera_detection_count);
   fprintf(file, "    \"obstacleTrace\": [\n");
   for (int i = 0; i < snapshot->trace_point_count; ++i) {
     const ControllerTelemetryPoint *point = &snapshot->trace_points[i];

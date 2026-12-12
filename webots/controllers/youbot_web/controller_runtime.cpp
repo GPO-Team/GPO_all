@@ -7,8 +7,9 @@ void controller_runtime_init(ControllerRuntime *runtime) {
   memset(runtime, 0, sizeof(*runtime));
   runtime->navigation_mode = NAV_MODE_IDLE;
   runtime->navigation_waypoint_index = -1;
-  runtime->avoidance.turn_sign = 1.0;
   controller_mapping_survey_state_init(&runtime->mapping_survey);
+  controller_path_planner_state_reset(&runtime->path_planner);
+  controller_dwa_state_reset(&runtime->dwa);
 }
 
 ControllerRuntimeMotionCommand controller_runtime_calculate_motion_command(

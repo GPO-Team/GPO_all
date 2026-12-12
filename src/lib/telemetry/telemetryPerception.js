@@ -8,6 +8,8 @@ export const normalizeCamera = (rawCamera, prevCamera = null) => {
       ? rawCamera.frameDataUrl
       : prevCamera?.frameDataUrl ?? null;
 
+  const obstacleVisible = Boolean(rawCamera.obstacleVisible);
+
   return {
     enabled: Boolean(rawCamera.enabled),
     width: pickNumber(rawCamera.width, prevCamera?.width, 0) ?? 0,
@@ -28,12 +30,12 @@ export const normalizeCamera = (rawCamera, prevCamera = null) => {
     frameSequence: pickNumber(rawCamera.frameSequence, prevCamera?.frameSequence, 0) ?? 0,
     capturedAt: pickNumber(rawCamera.capturedAt, prevCamera?.capturedAt, 0) ?? 0,
     frameMtimeMs: pickNumber(rawCamera.frameMtimeMs, prevCamera?.frameMtimeMs, null),
-    obstacleVisible: Boolean(rawCamera.obstacleVisible),
-    obstacleScore: pickNumber(rawCamera.obstacleScore, prevCamera?.obstacleScore, 0) ?? 0,
-    obstacleOffset: pickNumber(rawCamera.obstacleOffset, prevCamera?.obstacleOffset, 0) ?? 0,
-    obstacleAngle: pickNumber(rawCamera.obstacleAngle, prevCamera?.obstacleAngle, 0) ?? 0,
-    obstacleRange: pickNumber(rawCamera.obstacleRange, prevCamera?.obstacleRange, 0) ?? 0,
-    detectionCount: pickNumber(rawCamera.detectionCount, prevCamera?.detectionCount, 0) ?? 0,
+    obstacleVisible,
+    obstacleScore: obstacleVisible ? (pickNumber(rawCamera.obstacleScore, 0) ?? 0) : 0,
+    obstacleOffset: obstacleVisible ? (pickNumber(rawCamera.obstacleOffset, 0) ?? 0) : 0,
+    obstacleAngle: obstacleVisible ? (pickNumber(rawCamera.obstacleAngle, 0) ?? 0) : 0,
+    obstacleRange: obstacleVisible ? (pickNumber(rawCamera.obstacleRange, 0) ?? 0) : 0,
+    detectionCount: obstacleVisible ? (pickNumber(rawCamera.detectionCount, 0) ?? 0) : 0,
     frameDataUrl,
   };
 };

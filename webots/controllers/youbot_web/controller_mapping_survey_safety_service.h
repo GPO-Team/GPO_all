@@ -38,24 +38,5 @@ int controller_mapping_survey_safety_service_point_safe(
     int room_zone_index,
     double clearance,
     double now);
-int controller_mapping_survey_safety_service_scan_point_allowed(
-    const ControllerMappingSurveySafetyService *service,
-    double x,
-    double y,
-    int room_zone_index,
-    double boundary_clearance,
-    double obstacle_clearance,
-    double now);
-int controller_mapping_survey_safety_service_find_escape_waypoint(
-    const ControllerMappingSurveySafetyService *service,
-    double robot_x,
-    double robot_y,
-    int start_index,
-    double minimum_distance,
-    int scan_ahead,
-    double obstacle_clearance,
-    double segment_clearance,
-    double ignore_radius,
-    double now);
 
 #endif

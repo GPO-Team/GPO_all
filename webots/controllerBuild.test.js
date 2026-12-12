@@ -268,15 +268,18 @@ describe("Webots controller build configuration", () => {
     expect(source).not.toContain("target_x - 3, horizon - 21, target_x + 3, horizon - 15");
   });
 
-  it("analyzes camera detections before fusing them with LiDAR", () => {
+  it("analyzes camera detections before fusing them with LiDAR and isolates Webots naming", () => {
     const source = runtimeSource;
     const adapter = readFileSync(`${controllerDirectory}/controller_webots_camera_perception.cpp`, "utf8");
+    const manipulator = readFileSync(`${controllerDirectory}/controller_webots_manipulator.cpp`, "utf8");
 
     expect(source).toContain("controller_webots_camera_perception_analyze(");
     expect(source.indexOf("controller_webots_camera_perception_analyze(")).toBeLessThan(
       source.indexOf("controller_webots_camera_perception_fuse_lidar("),
     );
-    expect(adapter).toContain("controller_webots_object_naming_resolve(");
+    expect(adapter).not.toContain("controller_webots_object_naming");
+    expect(adapter).not.toContain("object_dataset.csv");
+    expect(manipulator).toContain("controller_webots_object_naming_resolve(");
     expect(source).not.toContain("camera_obstacle_center_offset * fmax(effective_fov, 0.8) * 0.5");
   });
 
@@ -285,5 +288,29 @@ describe("Webots controller build configuration", () => {
 
     expect(source).toContain("controller_camera_virtual_collect(");
     expect(source).not.toContain("typedef struct {\n    double angle;\n    double range;\n    int beams;\n  } VirtualCameraCluster");
+  });
+
+  it("uses the unified Theta* + DWA two-level planner without conflicting avoidance loops", () => {
+    const navRuntime = readFileSync(`${controllerDirectory}/controller_navigation_runtime.cpp`, "utf8");
+    const surveyRuntime = readFileSync(`${controllerDirectory}/controller_survey_runtime.cpp`, "utf8");
+    const surveySafety = readFileSync(
+      `${controllerDirectory}/controller_mapping_survey_runtime_safety.cpp`,
+      "utf8",
+    );
+    const appLifecycle = readFileSync(`${controllerDirectory}/controller_app_lifecycle.cpp`, "utf8");
+
+    expect(navRuntime).toContain("controller_path_planner_evaluate(");
+    expect(navRuntime).toContain("controller_dwa_planner_step(");
+    expect(navRuntime).not.toContain("controller_avoidance_command");
+    expect(navRuntime).not.toContain("controller_avoidance_detection");
+    expect(navRuntime).not.toContain("controller_navigation_lidar");
+    expect(navRuntime).not.toContain("insert_mapping_survey_obstacle_scan_route");
+    expect(navRuntime).not.toContain("enforce_robot_body_clearance");
+    expect(navRuntime).not.toContain("s_global_jam_ticks");
+
+    expect(surveyRuntime).not.toContain("escape_mapping_survey_orbit(");
+    expect(surveyRuntime).not.toContain("insert_mapping_survey_obstacle_scan_route(");
+    expect(surveySafety).toContain("controller_path_planner_point_passable(");
+    expect(appLifecycle).toContain("controller_dwa_planner_step(");
   });
 });

@@ -2,6 +2,7 @@
 #define YOUBOT_WEB_CONTROLLER_MAPPING_RUNTIME_H
 
 #include "controller_mapping_store.h"
+#include "controller_occupancy_grid.h"
 
 typedef struct {
   ControllerMappingStorePaths paths;
@@ -12,6 +13,8 @@ typedef struct {
 typedef struct {
   ControllerMappingStore store;
   ControllerMappingRuntimeConfig config;
+  ControllerOccupancyGrid occupancy_grid;
+  int last_exported_revision;
 } ControllerMappingRuntime;
 
 typedef struct {
@@ -28,6 +31,11 @@ typedef struct {
 void controller_mapping_runtime_init(
     ControllerMappingRuntime *runtime,
     const ControllerMappingRuntimeConfig *config);
+int controller_mapping_runtime_init_occupancy_grid(
+    ControllerMappingRuntime *runtime,
+    const ControllerOccupancyGridConfig *grid_config);
+void controller_mapping_runtime_shutdown(ControllerMappingRuntime *runtime);
+void controller_mapping_runtime_sync_projections(ControllerMappingRuntime *runtime);
 ControllerMappingRuntimeMaps controller_mapping_runtime_maps(
     ControllerMappingRuntime *runtime);
 void controller_mapping_runtime_clear(ControllerMappingRuntime *runtime);

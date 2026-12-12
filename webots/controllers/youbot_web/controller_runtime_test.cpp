@@ -7,7 +7,7 @@ int main(void) {
   if (runtime.route.count != 0 || runtime.limit_zones.count != 0 ||
       runtime.surface_zones.count != 0 || runtime.current_waypoint_index != 0 ||
       runtime.route_finished || runtime.navigation_mode != NAV_MODE_IDLE ||
-      runtime.avoidance.mode != AVOID_MODE_NONE ||
+      runtime.avoidance.active != 0 ||
       runtime.mapping_survey.room_zone_index != -1) {
     return 1;
   }

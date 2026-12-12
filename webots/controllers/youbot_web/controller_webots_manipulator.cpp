@@ -6,6 +6,7 @@
 #include "controller_manipulator_kinematics.h"
 #include "controller_webots_adapter.h"
 #include "controller_webots_camera_perception.h"
+#include "controller_webots_object_naming.h"
 #include <cmath>
 #include <initializer_list>
 #include <string.h>
@@ -15,7 +16,6 @@
 #include <webots/robot.h>
 using std::isfinite;
 
-// Grip 15 mm above the centre of a small box, leaving finger tips above the floor.
 #define GRIP_OFFSET 0.015
 static void guard_arm_motion(void);
 static double cargo_floor_height(WbNodeRef cargo);
@@ -37,8 +37,6 @@ static int world_to_local(const double world[3], double local[3]) {
 }
 
 static double placement_grip_z(const ControllerWebotsManipulator *m) {
-  // Seat a retrieved box on the floor before releasing. The measured grasp
-  // can hold the box a few millimetres higher than the nominal TCP offset.
   const double seating = m->bounded_retrieval ? .004 : 0;
   return m->destination_world[2] + GRIP_OFFSET - seating;
 }
@@ -71,7 +69,6 @@ static int cargo_on_platform(WbNodeRef object,double minimum_up=.97) {
   return 0;
 }
 
-// A named shelf is a fixed, horizontal, axis-aligned Webots Solid with a Box bounding object.
 static bool shelf_surface(WbNodeRef shelf, const double centre[3], double radius, double *top) {
   if (!shelf || wb_supervisor_node_is_proto(shelf) ||
       wb_supervisor_node_get_type(shelf) != WB_NODE_SOLID) return false;
@@ -226,19 +223,18 @@ static void apply_targets(void) {
   }
   for (int i = 0; i < 2; ++i) if (webots_devices.gripper_fingers[i]) {
     wb_motor_set_velocity(webots_devices.gripper_fingers[i], 0.015);
-    // The 40 g box needs little force; 20 N per finger excites the contact solver.
     wb_motor_set_available_force(webots_devices.gripper_fingers[i], 8.0);
     const double minimum = wb_motor_get_min_position(webots_devices.gripper_fingers[i]);
     const double maximum = wb_motor_get_max_position(webots_devices.gripper_fingers[i]);
+    const double safe_max = maximum > minimum + 1e-4 ? maximum - 1e-4 : maximum;
     const double target = controller_manipulator_finger_target(arm, i);
-    wb_motor_set_position(webots_devices.gripper_fingers[i], fmax(minimum, fmin(maximum, target)));
+    wb_motor_set_position(webots_devices.gripper_fingers[i], fmax(minimum, fmin(safe_max, target)));
   }
 }
 
 typedef struct { double x,y,hx,hy; WbNodeRef node; double min_z,max_z; } DeliveryObstacle;
 static DeliveryObstacle delivery_obstacles[256];
 static int delivery_obstacle_count;
-// Conservative sphere bounds also cover nested Group/Pose collision shapes.
 static double geometry_radius(WbNodeRef node,int depth) {
   if(!node || depth>8)return NAN;
   const char *type=wb_supervisor_node_get_base_type_name(node);
@@ -271,7 +267,6 @@ static double cargo_floor_height(WbNodeRef cargo) {
   const double *rotation=wb_supervisor_node_get_orientation(cargo);
   const char *shape=geometry ? wb_supervisor_node_get_base_type_name(geometry) : NULL;
   if(!shape || !rotation) return NAN;
-  // This world's support floor is z=0. Never reuse an elevated pickup height as a floor height.
   if(strcmp(shape,"Box")==0) {
     const double *size=wb_supervisor_field_get_sf_vec3f(wb_supervisor_node_get_field(geometry,"size"));
     return size ? .5*(fabs(rotation[6])*size[0]+fabs(rotation[7])*size[1]+fabs(rotation[8])*size[2]) : NAN;
@@ -282,7 +277,7 @@ static double cargo_floor_height(WbNodeRef cargo) {
     const double height=wb_supervisor_field_get_sf_float(wb_supervisor_node_get_field(geometry,"height"));
     return radius*hypot(rotation[6],rotation[7])+.5*height*fabs(rotation[8]);
   }
-  return NAN; // Unknown supports require recovery instead of an automatic release in mid-air.
+  return NAN;
 }
 static WbFieldRef delivery_node_field(WbNodeRef node, const char *name) {
   return wb_supervisor_node_is_proto(node)
@@ -383,8 +378,6 @@ static int delivery_safe(void *context,double x,double y) {
     double dx=fmax(0,fabs(x-o->x)-o->hx),dy=fmax(0,fabs(y-o->y)-o->hy);
     const double separation=hypot(dx,dy);
     if(separation<obstacle_clearance) {
-      // Retreat only from the box just placed, never move closer or ignore it
-      // for the rest of the mission. All other obstacles keep their margins.
       if(!m->departing || o->node!=m->departure_node ||
           separation+0.002<m->departure_min_separation)return 0;
     }
@@ -428,8 +421,6 @@ static int arm_point_clear(void *context,const double local[3],double radius) {
     const double dx=fmax(0,fabs(world[0]-o.x)-o.hx),dy=fmax(0,fabs(world[1]-o.y)-o.hy);
     const double dz=fmax(0,fmax(o.min_z-world[2],world[2]-o.max_z));
     if (hypot(hypot(dx,dy),dz)>=radius) continue;
-    // The TCP's spherical envelope includes empty space below the box.
-    // Only the named horizontal support may use the smaller vertical extent.
     const bool shelf=o.node==m->target_support || o.node==m->pickup_support;
     if (shelf && radius>.025 && world[2]-o.max_z>=m->support_z+GRIP_OFFSET-.006) continue;
     return 0;
@@ -488,7 +479,7 @@ static void hold_sample(ControllerManipulator *arm,const ControllerManipulatorSa
     if(isfinite(sample->joints[i]))arm->targets[i]=sample->joints[i];else arm->halt_motion=1;
   }
   for(int i=0;i<2;++i) {
-    if(isfinite(sample->fingers[i]))arm->held_fingers[i]=fmax(0,fmin(0.025,sample->fingers[i]));else arm->halt_motion=1;
+    if(isfinite(sample->fingers[i]))arm->held_fingers[i]=fmax(0,fmin(0.0249,sample->fingers[i]));else arm->halt_motion=1;
   }
 }
 static void delivery_fail(const ControllerManipulatorSample *sample,const char *error) {
@@ -590,8 +581,6 @@ static int dock_reachable(const double world[3],int pickup) {
   delta[1]=-sin(turn)*dx+cos(turn)*dy;
   for(int i=0;i<3;++i)for(int j=0;j<3;++j)local[i]+=rotation[j*3+i]*delta[j];
   if (pickup) {
-    // The wrist must keep one parallel-jaw branch from the floor to the deck.
-    // A reachable TCP alone can admit a heading that cannot hold that branch.
     auto *m = &controller_app.manipulator;
     const WbNodeRef cargo = wb_supervisor_node_get_from_def(m->object_def);
     ControllerManipulator candidate{};
@@ -673,7 +662,6 @@ static int select_placement_heading(void) {
         turns+=fabs(atan2(sin(heading-last_heading),cos(heading-last_heading)));last_heading=heading;
       }
       turns+=fabs(atan2(sin(m->delivery_yaw-last_heading),cos(m->delivery_yaw-last_heading)));
-      // Prefer a short trip with few turns, including the actual final alignment.
       const double cost=length/.10+turns/.10;
       if(cost<best_cost){best_cost=cost;best_heading=m->delivery_yaw;}
     }
@@ -704,8 +692,12 @@ static const char *select_vision_cargo(char object_def[64]) {
     const WbNodeRef box = bounding ? wb_supervisor_field_get_sf_node(bounding) : NULL;
     if (!box || wb_supervisor_node_get_type(box) != WB_NODE_BOX) continue;
     const double *size = wb_supervisor_field_get_sf_vec3f(wb_supervisor_node_get_field(box, "size"));
-    // Only allow small floor boxes that fit in the two-finger gripper.
-    if (!size || size[0] > .05 || size[1] > .05 || size[2] > .12) continue;
+    if (!size ||
+        size[0] > control_config.manipulator.vision_cargo_max_size_x_m ||
+        size[1] > control_config.manipulator.vision_cargo_max_size_y_m ||
+        size[2] > control_config.manipulator.vision_cargo_max_size_z_m) {
+      continue;
+    }
     const double expected_height = cargo_floor_height(cargo);
     const double *position = wb_supervisor_node_get_position(cargo);
     if (!position || !isfinite(expected_height) || fabs(position[2] - expected_height) > .015) continue;
@@ -737,6 +729,15 @@ void controller_webots_manipulator_start(const RuntimeCommand *command) {
   manipulator->expected_pickup[2]=command->pickup_z;
   const char *vision_error = command->pick_from_vision
       ? select_vision_cargo(manipulator->object_def) : nullptr;
+  if (!command->pick_from_vision && command->pickup_fields && manipulator->object_def[0] == '\0') {
+    controller_webots_object_naming_resolve(
+        command->pickup_x,
+        command->pickup_y,
+        0.35,
+        nullptr,
+        manipulator->object_def,
+        sizeof(manipulator->object_def));
+  }
   strcpy(controller_runtime.route.command_id, command->mission_id);
   controller_runtime.route.count = 0;
   controller_runtime.mapping_survey.route_active = 0;
@@ -906,7 +907,6 @@ int controller_webots_manipulator_step(double dt) {
   if (!manipulator->mission_id[0]) return 0;
   if (strcmp(manipulator->mission_id, controller_runtime.route.command_id) != 0) {
     if (!controller_webots_manipulator_active(manipulator)) return 0;
-    // Active manipulation owns all robot motion, even if another input replaced runtime state.
     strcpy(controller_runtime.route.command_id, manipulator->mission_id);
     controller_runtime.route.count = 0;
     controller_runtime.mapping_survey.route_active = 0;
@@ -964,8 +964,6 @@ int controller_webots_manipulator_step(double dt) {
           controller_runtime.route.count=0;
           controller_runtime.current_waypoint_index=0;
           if(!carrying) {
-            // The chassis has turned since mission submission; align the jaws
-            // in the current base frame before solving the pickup poses.
             manipulator->state.grip_yaw=grip_yaw_in_base(
                 wb_supervisor_node_get_from_def(manipulator->object_def),yaw);
             manipulator->state.hold_fingers=0;
@@ -1024,14 +1022,12 @@ int controller_webots_manipulator_step(double dt) {
     if(manipulator->delivery_phase==DELIVERY_PLACE && manipulator->state.stage==MANIPULATOR_LIFT)
       manipulator->on_platform=0;
     if(manipulator->mobile && manipulator->delivery_phase==DELIVERY_PICK && manipulator->state.stage==MANIPULATOR_TRANSFER) {
-      // Maintain closing force during transport; position-only freezing unloads
-      // the contacts and lets the box slip when the chassis accelerates.
       manipulator->state.hold_fingers=0;
       manipulator->state.finger_target=0;
       if(manipulator->use_platform) {
         double platform[3]={};
         const int platform_valid=platform_grip_world(platform);
-        platform[2]-=.006; // Seat the load despite the measured TCP/contact offset.
+        platform[2]-=.006;
         if(!platform_valid || !retarget_held_object(platform,&sample))
           delivery_fail(&sample,"manipulator_path_blocked");
         else {manipulator->delivery_phase=DELIVERY_PLATFORM_LOAD;manipulator->state.require_support=1;manipulator->state.stage_timeout=40;}

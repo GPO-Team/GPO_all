@@ -64,17 +64,6 @@ ControllerNavigationZoneDecision controller_navigation_service_guard_route(
       has_next_waypoint);
 }
 
-int controller_navigation_service_calculate_motion(
-    const ControllerNavigationTrackingConfig *tracking_config,
-    const ControllerNavigationLidarConfig *lidar_config,
-    const ControllerNavigationMotionServiceInput *input,
-    ControllerNavigationServiceMotionOutput *output) {
-  if (!output) return 0;
-  output->final_alignment = controller_navigation_motion_service_compute(
-      tracking_config, lidar_config, input, &output->motion);
-  return output->final_alignment;
-}
-
 ControllerNavigationServiceFrameDecision controller_navigation_service_process_frame(
     const ControllerNavigationServiceFrameInput *input,
     ControllerNavigationServiceFrameOutput *output) {

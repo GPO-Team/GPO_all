@@ -72,7 +72,18 @@ int main(void) {
     return 8;
   }
   if (!(observation.center_offset < -0.30 && observation.center_offset > -0.40)) return 9;
-  if (!(observation.fallback_range_m > 1.10 && observation.fallback_range_m < 1.30)) return 10;
+  if (!(observation.fallback_range_m > 3.20 && observation.fallback_range_m < 3.80)) return 10;
+
+  // Verify non-orange objects (e.g. dark cabinet / blue crate) are detected identically.
+  fill_frame(&frame, ControllerCameraPixel{160, 160, 160});
+  for (int y = 58; y <= 70; y += 4) {
+    for (int x = 42; x <= 58; x += 4) {
+      frame.pixels[y * TEST_WIDTH + x] = ControllerCameraPixel{32, 34, 38};
+    }
+  }
+  controller_camera_analyze(&config, read_test_pixel, &frame, &observation);
+  if (!observation.visible || observation.hits != 20) return 26;
+  if (!(observation.fallback_range_m > 1.25 && observation.fallback_range_m < 1.60)) return 27;
 
   fill_frame(&frame, ControllerCameraPixel{80, 80, 80});
   set_warm_pixel(&frame, 50, 50);

@@ -25,11 +25,11 @@ static void record_drive(
 
 int main(void) {
   const ControllerDriveConfig config = controller_webots_adapter_drive_config(
-      0.05, 0.228, 0.158, 18.0, 150.0, 220.0, 0.016);
+      0.05, 0.228, 0.158, 14.81, 150.0, 220.0, 0.016);
 
   assert(config.wheel_radius == 0.05);
   assert(config.wheel_coupling == 0.386);
-  assert(config.max_wheel_speed_rad_s == 18.0);
+  assert(config.max_wheel_speed_rad_s == 14.81);
   assert(config.acceleration_limit_rad_s2 == 150.0);
   assert(config.deceleration_limit_rad_s2 == 220.0);
   assert(config.time_step_seconds == 0.016);

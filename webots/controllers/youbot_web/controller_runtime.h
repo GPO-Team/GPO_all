@@ -1,11 +1,16 @@
 #ifndef YOUBOT_WEB_CONTROLLER_RUNTIME_H
 #define YOUBOT_WEB_CONTROLLER_RUNTIME_H
 
-#include "controller_avoidance.h"
+#include "controller_dwa_planner.h"
 #include "controller_navigation_context.h"
 #include "controller_navigation_service.h"
+#include "controller_path_planner.h"
 #include "controller_survey_state.h"
 #include "controller_types.h"
+
+typedef struct {
+  int active;
+} ControllerAvoidanceStatus;
 
 typedef struct {
   RouteData route;
@@ -21,10 +26,10 @@ typedef struct {
   double navigation_segment_start_z;
   double distance_to_target;
   ControllerNavigationPoseHistory navigation_pose_history;
-  ControllerAvoidanceState avoidance;
-  double lidar_priority_turn_sign;
-  int lidar_priority_hold_steps;
+  ControllerAvoidanceStatus avoidance;
   ControllerMappingSurveyState mapping_survey;
+  ControllerPathPlannerState path_planner;
+  ControllerDwaState dwa;
 } ControllerRuntime;
 
 typedef struct {

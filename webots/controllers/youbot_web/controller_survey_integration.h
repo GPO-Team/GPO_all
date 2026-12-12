@@ -15,7 +15,6 @@ typedef struct {
   void (*set_status)(const char *status);
   double (*current_time)(void);
   void (*merge_map)(double now);
-  int (*find_escape)(double x, double y, int start_index);
   void (*clear_navigation)(void);
   void (*begin_navigation)(int waypoint_index, double x, double y);
 } ControllerSurveyIntegrationOps;
@@ -35,17 +34,6 @@ int controller_survey_integration_replan(
     RouteData *active_route,
     int *current_waypoint_index,
     int *route_finished,
-    ControllerMappingSurveyState *state,
-    int cooldown_steps,
-    const ControllerSurveyIntegrationOps *ops);
-
-int controller_survey_integration_escape_orbit(
-    const char *route_path,
-    SurveyPoint robot,
-    RouteData *active_route,
-    int *current_waypoint_index,
-    int *route_finished,
-    double *distance_to_target,
     ControllerMappingSurveyState *state,
     int cooldown_steps,
     const ControllerSurveyIntegrationOps *ops);

@@ -86,7 +86,7 @@ export default function PlannerTelemetrySection({ telemetry, telemetryWsUp, rout
         <div>
           <h4 className="mb-1 font-semibold text-violet-800">Камера</h4>
           <Reading label="Состояние камеры">{camera ? camera.enabled ? camera.mode === "virtual_lidar" ? "Виртуальная" : "Включена" : "Выключена" : "Нет данных"}</Reading>
-          <Reading label="Обнаружений">{camera?.detectionCount ?? "—"}</Reading>
+          <Reading label="Обнаружений">{camera ? (camera.obstacleVisible ? (camera.detectionCount ?? 0) : 0) : "—"}</Reading>
           <Reading label="Расстояние до объекта">{camera?.obstacleVisible ? formatNumber(camera.obstacleRange, "м") : "—"}</Reading>
           <Reading label="Ячеек карты камеры">{telemetry.cameraMap?.cellCount || cameraCellCount}</Reading>
           <Reading label="Занятых ячеек">{telemetry.cameraMap?.obstacleCellCount || telemetry.cameraMap?.cells?.length || 0}</Reading>

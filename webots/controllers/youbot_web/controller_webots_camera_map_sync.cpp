@@ -51,6 +51,10 @@ int controller_webots_camera_map_sync_observation(
     return 0;
   }
 
+  if (range > 2.20 || confidence_boost < 1) {
+    return 0;
+  }
+
   ControllerCameraMapPoint point;
   if (!controller_camera_obstacle_point(
           &context->geometry, &context->pose, relative_angle, range, &point)) {

@@ -3,35 +3,35 @@
 #include "controller_app_config.h"
 #include "controller_app_internal.h"
 #include "controller_application_state.h"
-#include "controller_avoidance_lifecycle.h"
-#include "controller_avoidance_recovery.h"
-#include "controller_avoidance_service.h"
-#include "controller_avoidance_start.h"
+#include "controller_dwa_planner.h"
 #include "controller_input_runtime.h"
 #include "controller_lidar_runtime.h"
 #include "controller_math.h"
 #include "controller_navigation_adapter.h"
 #include "controller_navigation_context.h"
 #include "controller_navigation_metrics.h"
-#include "controller_navigation_perception.h"
-#include "controller_navigation_presentation.h"
 #include "controller_navigation_service.h"
 #include "controller_navigation_state.h"
+#include "controller_path_planner.h"
 #include "controller_survey_runtime.h"
 #include "controller_survey_state.h"
 #include "controller_webots_adapter.h"
 #include "controller_webots_devices.h"
+#include "controller_webots_sensors.h"
 
 #include <cmath>
 #include <string.h>
+#include <webots/robot.h>
 
 double scaled_linear_floor(double factor) {
-  const double floor_cap = fmin(TRACK_MIN_LINEAR_SPEED, active_linear_speed_limit);
-  return clamp_value(active_linear_speed_limit * factor, 0.01, floor_cap);
+  return clamp_value(
+      active_linear_speed_limit * factor,
+      fmin(TRACK_MIN_LINEAR_SPEED, active_linear_speed_limit),
+      active_linear_speed_limit);
 }
 
 double scaled_linear_cap(double factor) {
-  const double floor = scaled_linear_floor(0.24);
+  const double floor = scaled_linear_floor(0.28);
   return clamp_value(active_linear_speed_limit * factor, floor, active_linear_speed_limit);
 }
 
@@ -47,20 +47,23 @@ void drive_webots_base(
 void set_base_velocity(double vx, double vy, double omega) {
   controller_webots_adapter_apply_velocity(&webots_adapter, vx, vy, omega);
 }
+
 void stop_robot(void) {
+  controller_runtime.dwa.last_linear_speed = 0.0;
+  controller_runtime.dwa.last_angular_speed = 0.0;
   controller_webots_adapter_stop(&webots_adapter);
 }
 
-void init_pose_tracking() {
+void init_pose_tracking(void) {
   controller_webots_adapter_init_pose(&webots_pose);
 }
 
-void reset_robot_pose() {
+void reset_robot_pose(void) {
   if (!controller_webots_adapter_reset_pose(
-          &webots_pose, START_X, START_Z, START_HEIGHT, 0.0)) return;
+          &webots_pose, START_X, START_Z, START_HEIGHT, 0.0)) {
+    return;
+  }
   controller_webots_devices_reset_wheels(&webots_devices);
-  controller_runtime.avoidance.hold_steps = 0;
-  controller_runtime.avoidance.turn_sign = 1.0;
   controller_runtime.navigation_pose_history = ControllerNavigationPoseHistory{
       START_X,
       START_Z,
@@ -75,27 +78,6 @@ void read_pose(double *x, double *z, double *heading) {
   controller_webots_adapter_read_pose(&webots_pose, x, z, heading);
 }
 
-void apply_kinematic_step(
-    double x,
-    double z,
-    double heading,
-    double linear_speed,
-    double angular_speed) {
-  (void)x;
-  (void)z;
-  (void)heading;
-
-  const double limited_linear = clamp_value(
-      linear_speed,
-      -active_linear_speed_limit,
-      active_linear_speed_limit);
-  const double limited_angular = clamp_value(
-      angular_speed,
-      -active_angular_speed_limit,
-      active_angular_speed_limit);
-  set_base_velocity(limited_linear, 0.0, limited_angular);
-}
-
 double sign_or_one(double value) {
   return value < 0.0 ? -1.0 : 1.0;
 }
@@ -105,6 +87,7 @@ void reset_navigation_mode(void) {
 }
 
 void begin_navigation_for_waypoint(int waypoint_index, double current_x, double current_z) {
+  controller_runtime.avoidance.active = 0;
   controller_navigation_state_begin(&controller_runtime, waypoint_index, current_x, current_z);
 }
 
@@ -120,8 +103,12 @@ void reset_route_avoidance_metrics(void) {
   controller_application_state_reset_route_avoidance(&application_state);
 }
 
-int route_off_route_active_now() {
-  return controller_navigation_metrics_off_route(controller_runtime.route_finished, controller_runtime.route.count, controller_runtime.avoidance.active, navigation_status);
+int route_off_route_active_now(void) {
+  return controller_navigation_metrics_off_route(
+      controller_runtime.route_finished,
+      controller_runtime.route.count,
+      controller_runtime.avoidance.active,
+      navigation_status);
 }
 
 void update_route_avoidance_metrics(void) {
@@ -150,11 +137,12 @@ void run_navigation_step(void) {
     set_status("route_failed");
     return;
   }
+
   double x = 0.0;
   double z = 0.0;
   double heading = 0.0;
-
   read_pose(&x, &z, &heading);
+
   const ControllerRuntimeSensorFrame sensor_frame = {x, z, heading, 0};
   const ControllerRuntimeNavigationResult navigation_result =
       controller_runtime_process_navigation_frame(
@@ -162,12 +150,14 @@ void run_navigation_step(void) {
 
   ControllerNavigationAdapterEffect terminal_effect;
   if (controller_navigation_adapter_terminal_effect(&navigation_result, &terminal_effect) &&
-      !terminal_effect.relocalize && navigation_result.action != CONTROLLER_RUNTIME_ACTION_ROUTE_COMPLETED) {
+      !terminal_effect.relocalize &&
+      navigation_result.action != CONTROLLER_RUNTIME_ACTION_ROUTE_COMPLETED) {
     if (terminal_effect.clear_route_finished) controller_runtime.route_finished = 0;
-    if (terminal_effect.clear_avoidance_hold) controller_runtime.avoidance.hold_steps = 0;
     if (terminal_effect.reset_navigation) reset_navigation_mode();
     controller_runtime.distance_to_target = terminal_effect.distance_to_target;
-    set_status(terminal_effect.status); stop_robot(); return;
+    set_status(terminal_effect.status);
+    stop_robot();
+    return;
   }
 
   controller_mapping_survey_state_tick(&controller_runtime.mapping_survey);
@@ -188,329 +178,265 @@ void run_navigation_step(void) {
   ensure_navigation_waypoint_initialized(x, z);
 
   if (navigation_result.action == CONTROLLER_RUNTIME_ACTION_ROUTE_COMPLETED) {
-    reset_navigation_mode(); controller_runtime.distance_to_target = terminal_effect.distance_to_target;
-    set_status(terminal_effect.status); stop_robot();
+    reset_navigation_mode();
+    controller_runtime.distance_to_target = terminal_effect.distance_to_target;
+    set_status(terminal_effect.status);
+    stop_robot();
     return;
   }
-  if (navigation_result.navigation.route_decision == CONTROLLER_NAVIGATION_ROUTE_ADVANCED)
+  if (navigation_result.navigation.route_decision == CONTROLLER_NAVIGATION_ROUTE_ADVANCED) {
     begin_navigation_for_waypoint(controller_runtime.current_waypoint_index, x, z);
-  Waypoint target = navigation_result.target;
-  int is_final_waypoint = navigation_result.navigation.route.route.is_final_waypoint;
-
-  if (controller_mapping_survey_state_complete_scan(
-          &controller_runtime.mapping_survey,
-          controller_runtime.current_waypoint_index,
-          MAPPING_SURVEY_OBSTACLE_SCAN_COOLDOWN_STEPS)) {
-    clear_local_navigation_state();
-    begin_navigation_for_waypoint(controller_runtime.current_waypoint_index, x, z);
-    set_status("mapping_survey_resumed_route");
   }
 
-  if (navigation_result.action == CONTROLLER_RUNTIME_ACTION_SKIP_BLOCKED_TARGET ||
-      navigation_result.action == CONTROLLER_RUNTIME_ACTION_SKIP_BLOCKED_SEGMENT) {
+  const float *lidar_ranges =
+      (perception_runtime.lidar.available && controller_webots_sensors_has_lidar(&webots_sensors))
+          ? controller_webots_sensors_lidar_ranges(&webots_sensors)
+          : nullptr;
+
+  auto lidar_hits_target_zone = [&](double tx, double tz) -> int {
+    if (!lidar_ranges || perception_runtime.lidar.resolution <= 1 ||
+        perception_runtime.lidar.fov <= 1e-6) {
+      return 0;
+    }
+    if (hypot2(tx - x, tz - z) <= control_config.navigation.runtime.position_tolerance) {
+      return 0;
+    }
+    const double ox = x + cos(heading) * control_config.geometry.lidar_local_x_m -
+                      sin(heading) * control_config.geometry.lidar_local_y_m;
+    const double oz = z + sin(heading) * control_config.geometry.lidar_local_x_m +
+                      cos(heading) * control_config.geometry.lidar_local_y_m;
+    const double max_r = fmin(
+        LIDAR_MAX_TRACE_RANGE,
+        perception_runtime.lidar.max_range > 0.1 ? perception_runtime.lidar.max_range : LIDAR_MAX_TRACE_RANGE);
+    const double target_radius = ROBOT_HALF_WIDTH_M - 0.02;
+    int hits = 0;
+    for (int i = 0; i < perception_runtime.lidar.resolution; ++i) {
+      const double r = (double)lidar_ranges[i];
+      if (!controller_math_is_finite(r) || r < 0.05 || r >= max_r - 0.03) continue;
+      const double alpha = (double)i / (double)(perception_runtime.lidar.resolution - 1);
+      const double beam = -0.5 * perception_runtime.lidar.fov + alpha * perception_runtime.lidar.fov;
+      const double w_ang = heading - beam;
+      const double hx = ox + cos(w_ang) * r;
+      const double hz = oz + sin(w_ang) * r;
+      if (hypot2(hx - tx, hz - tz) <= target_radius) {
+        if (++hits >= 2) return 1;
+      }
+    }
+    return 0;
+  };
+
+  auto skip_current_waypoint = [&](const char *intermediate_status) -> int {
     ++controller_runtime.current_waypoint_index;
+    if (controller_runtime.current_waypoint_index >= controller_runtime.route.count) {
+      controller_runtime.route_finished = 1;
+      reset_navigation_mode();
+      controller_runtime.distance_to_target = 0.0;
+      clear_error();
+      set_status("route_completed_with_skipped_terminal");
+      stop_robot();
+      return 1;
+    }
     begin_navigation_for_waypoint(controller_runtime.current_waypoint_index, x, z);
     clear_error();
-    set_status(
+    set_status(intermediate_status);
+    return 0;
+  };
+
+  Waypoint target = navigation_result.target;
+  int is_final_waypoint = navigation_result.navigation.route.route.is_final_waypoint;
+  const int room_zone_index =
+      controller_runtime.mapping_survey.route_active
+          ? controller_runtime.mapping_survey.room_zone_index
+          : -1;
+
+  if (navigation_result.action == CONTROLLER_RUNTIME_ACTION_SKIP_BLOCKED_TARGET ||
+      navigation_result.action == CONTROLLER_RUNTIME_ACTION_SKIP_BLOCKED_SEGMENT ||
+      navigation_result.action == CONTROLLER_RUNTIME_ACTION_BLOCKED_TARGET) {
+    const char *skip_msg =
         navigation_result.action == CONTROLLER_RUNTIME_ACTION_SKIP_BLOCKED_TARGET
             ? "mapping_survey_skipped_blocked_waypoint"
-            : "mapping_survey_skipped_blocked_segment");
-    return;
-  }
-  if (navigation_result.action == CONTROLLER_RUNTIME_ACTION_BLOCKED_TARGET) {
-    set_status("blocked_by_dynamic_zone");
-    set_error("Current waypoint is blocked by a dynamic zone");
-    controller_runtime.distance_to_target = hypot2(target.x - x, target.z - z);
-    stop_robot();
-    return;
-  }
-  if (navigation_result.action == CONTROLLER_RUNTIME_ACTION_BLOCKED_SEGMENT) {
-    set_status("blocked_by_dynamic_zone");
-    set_error("Dynamic zone blocks the current segment");
-    controller_runtime.distance_to_target = hypot2(target.x - x, target.z - z);
-    stop_robot();
-    return;
+            : navigation_result.action == CONTROLLER_RUNTIME_ACTION_SKIP_BLOCKED_SEGMENT
+                ? "mapping_survey_skipped_blocked_segment"
+                : "skipped_obstructed_waypoint";
+    if (skip_current_waypoint(skip_msg)) return;
   }
 
-  ControllerNavigationTargetContext target_context;
-  controller_navigation_context_target(
-      &target,
-      controller_runtime.current_waypoint_index,
-      controller_runtime.route.count,
-      x,
-      z,
-      heading,
-      &target_context);
-  const double target_distance_now = target_context.distance;
-  const double heading_error_to_target = target_context.heading_error;
+  ControllerPathPlannerOutput path_out{};
+  for (int skip_pass = 0; skip_pass < controller_runtime.route.count; ++skip_pass) {
+    ControllerNavigationRouteOutput step_route_out{};
+    const ControllerNavigationRouteDecision step_route_dec =
+        controller_navigation_route_evaluate(
+            &controller_runtime.route,
+            &controller_runtime.current_waypoint_index,
+            &controller_runtime.route_finished,
+            x,
+            z,
+            heading,
+            control_config.navigation.runtime.position_tolerance,
+            control_config.navigation.runtime.heading_tolerance_rad,
+            &step_route_out);
+    if (step_route_dec == CONTROLLER_NAVIGATION_ROUTE_COMPLETED ||
+        step_route_dec == CONTROLLER_NAVIGATION_ROUTE_FINISHED) {
+      controller_runtime.route_finished = 1;
+      reset_navigation_mode();
+      controller_runtime.distance_to_target = 0.0;
+      clear_error();
+      set_status("finished");
+      stop_robot();
+      return;
+    }
+    if (step_route_dec == CONTROLLER_NAVIGATION_ROUTE_ADVANCED) {
+      begin_navigation_for_waypoint(controller_runtime.current_waypoint_index, x, z);
+    }
 
-  LidarObstacleContext lidar_context;
-  compute_lidar_obstacle_context(
-      &lidar_context, -heading_error_to_target, controller_runtime.avoidance.turn_sign);
-  const int avoidance_was_active = controller_runtime.avoidance.active;
-  const ControllerNavigationPerceptionInput perception_input = {
-      .lidar_context = &lidar_context,
-      .lidar_available = perception_runtime.lidar.available,
-      .camera_visible = perception_runtime.camera.obstacle_visible,
-      .camera_angle = perception_runtime.camera.obstacle_angle,
-      .camera_fov = perception_runtime.camera.fov,
-      .camera_range = perception_runtime.camera.obstacle_range,
-      .camera_score = perception_runtime.camera.obstacle_score,
-      .camera_detection_count = perception_runtime.camera.detection_count,
-      .camera_center_offset = perception_runtime.camera.obstacle_center_offset,
-  };
-  ControllerNavigationPerceptionOutput perception_output;
-  controller_navigation_perception_prepare(
-      &perception_input, &control_config.perception.navigation, &perception_output);
-  const int camera_visual_front_obstacle =
-      perception_output.camera_visual_front_obstacle;
-  const double camera_preferred_turn_sign =
-      perception_output.camera_preferred_turn_sign;
-  const ControllerAvoidanceDetection avoidance_detection =
-      perception_output.avoidance;
-  const double center_obstacle_range = avoidance_detection.center_obstacle_range;
-  const double expected_front_range = avoidance_detection.expected_front_range;
-  const double near_front_range = avoidance_detection.near_front_range;
-  const double left_lidar_context = avoidance_detection.left_lidar_context;
-  const double right_lidar_context = avoidance_detection.right_lidar_context;
-  const int expected_zone_wall_ahead = avoidance_detection.expected_zone_wall_ahead;
-  const int expected_zone_wall_close = avoidance_detection.expected_zone_wall_close;
-  const int expected_zone_wall_slowdown = avoidance_detection.expected_zone_wall_slowdown;
-  const int center_passage_available = avoidance_detection.center_passage_available;
-  const int obstacle_context_present = avoidance_detection.obstacle_context_present;
-  const int should_start_avoidance = avoidance_detection.should_start_avoidance;
+    target = controller_runtime.route.waypoints[controller_runtime.current_waypoint_index];
+    is_final_waypoint =
+        controller_runtime.current_waypoint_index + 1 >= controller_runtime.route.count;
 
-  if (should_start_avoidance &&
-      insert_mapping_survey_obstacle_scan_route(
-          x,
-          z,
-          heading,
-          &target,
-          &lidar_context,
-          fabs(controller_runtime.lidar_priority_turn_sign) > 0.0 ? controller_runtime.lidar_priority_turn_sign : sign_or_one(heading_error_to_target))) {
-    stop_robot();
-    return;
+    const ControllerNavigationZoneDecision zone_dec =
+        controller_navigation_zone_guard_evaluate(
+            &controller_runtime.limit_zones,
+            x,
+            z,
+            &target,
+            control_config.navigation.runtime.zone_clearance,
+            controller_runtime.mapping_survey.route_active,
+            room_zone_index,
+            !is_final_waypoint);
+    if (zone_dec == CONTROLLER_NAVIGATION_ZONE_SKIP_BLOCKED_TARGET ||
+        zone_dec == CONTROLLER_NAVIGATION_ZONE_SKIP_BLOCKED_SEGMENT ||
+        zone_dec == CONTROLLER_NAVIGATION_ZONE_BLOCKED_TARGET) {
+      if (skip_current_waypoint("skipped_obstructed_waypoint")) return;
+      continue;
+    }
+
+    if (lidar_hits_target_zone(target.x, target.z)) {
+      if (skip_current_waypoint("skipped_obstructed_waypoint")) return;
+      continue;
+    }
+
+    // Final heading alignment when already within arrival position tolerance
+    const double raw_dist_to_target = hypot2(target.x - x, target.z - z);
+    if (is_final_waypoint && target.has_heading &&
+        raw_dist_to_target <= control_config.navigation.runtime.position_tolerance * 1.4) {
+      const double align_err = wrap_angle(target.heading_rad - heading);
+      double align_w = clamp_value(
+          align_err * control_config.navigation.final_align_gain,
+          -active_angular_speed_limit,
+          active_angular_speed_limit);
+      if (fabs(align_err) > control_config.navigation.runtime.heading_tolerance_rad &&
+          fabs(align_w) < control_config.navigation.min_angular_command) {
+        align_w = sign_or_one(align_err) * control_config.navigation.min_angular_command;
+      }
+      controller_runtime.navigation_mode = NAV_MODE_FINAL_ALIGN;
+      controller_runtime.distance_to_target = raw_dist_to_target;
+      controller_runtime.avoidance.active = 0;
+      clear_error();
+      set_status("aligning_final_heading");
+      set_base_velocity(0.0, 0.0, align_w);
+      return;
+    }
+
+    // Level 1: Global/Local Any-Angle Theta* Path Planner over OccupancyGrid C-Space + LimitZones
+    ControllerPathPlannerConfig path_config = controller_path_planner_default_config();
+    path_config.zone_clearance_m = control_config.navigation.runtime.zone_clearance;
+    memset(&path_out, 0, sizeof(path_out));
+
+    const ControllerPathStatus path_status = controller_path_planner_evaluate(
+        &controller_runtime.path_planner,
+        &mapping_runtime.occupancy_grid,
+        &controller_runtime.limit_zones,
+        room_zone_index,
+        controller_runtime.current_waypoint_index,
+        x,
+        z,
+        target.x,
+        target.z,
+        0,
+        &path_config,
+        &path_out);
+
+    if (path_status == CONTROLLER_PATH_SKIP_WAYPOINT) {
+      if (skip_current_waypoint("skipped_obstructed_waypoint")) return;
+      continue;
+    }
+
+    if (path_status == CONTROLLER_PATH_BLOCKED) {
+      controller_runtime.distance_to_target = raw_dist_to_target;
+      controller_runtime.avoidance.active = 0;
+      set_status("blocked_by_obstacle");
+      set_error("Current target is unreachable in C-Space");
+      stop_robot();
+      return;
+    }
+    break;
   }
 
-  const ControllerAvoidanceStartInput avoidance_start_input = {
-      .lidar_context = &lidar_context,
-      .detection = &avoidance_detection,
+  // Level 2: Unified DWA Local Planner (0.60x0.40m EDT + instantaneous LiDAR + M-line + hysteresis)
+
+  const ControllerDwaInput dwa_input = {
       .x = x,
       .z = z,
       .heading = heading,
-      .target_distance = target_distance_now,
-      .priority_turn_sign = controller_runtime.lidar_priority_turn_sign,
-      .camera_turn_sign = camera_preferred_turn_sign,
-      .heading_error = heading_error_to_target,
-  };
-  ControllerAvoidanceStartOutput avoidance_start_output;
-  if (controller_avoidance_start(
-          &controller_runtime.avoidance,
-          &avoidance_start_input,
-          &control_config.avoidance.start,
-          &avoidance_start_output)) {
-    controller_runtime.lidar_priority_turn_sign = avoidance_start_output.priority_turn_sign;
-    controller_runtime.lidar_priority_hold_steps = avoidance_start_output.priority_hold_steps;
-  }
-
-  if (controller_runtime.avoidance.active) {
-    const double detour_dx = controller_runtime.avoidance.detour_x - x;
-    const double detour_dz = controller_runtime.avoidance.detour_z - z;
-    const double detour_distance =
-        controller_runtime.avoidance.detour_active ? hypot2(detour_dx, detour_dz) : 0.0;
-    const double detour_heading_error =
-        controller_runtime.avoidance.detour_active
-            ? wrap_angle(atan2(detour_dz, detour_dx) - heading)
-            : 0.0;
-    const ControllerAvoidanceProgressInput progress_input = {
-        .x = x,
-        .z = z,
-        .heading = heading,
-        .target_distance = target_distance_now,
-        .obstacle_context_present = obstacle_context_present,
-        .detour_distance = detour_distance,
-    };
-    const ControllerAvoidanceLifecycleInput lifecycle_input = {
-        .mapping_survey = controller_runtime.mapping_survey.route_active,
-        .replan_cooldown_steps = controller_runtime.mapping_survey.replan_cooldown_steps,
-        .x = x,
-        .z = z,
-        .target_distance = target_distance_now,
-        .heading_error = heading_error_to_target,
-        .near_front_range = near_front_range,
-        .center_obstacle_range = center_obstacle_range,
-    };
-    const ControllerAvoidanceCommandInput command_input = {
-        .context = &lidar_context,
-        .detection = &avoidance_detection,
-        .detour_heading_error = detour_heading_error,
-        .heading_error_to_target = heading_error_to_target,
-        .runtime_linear_speed_limit = active_linear_speed_limit,
-        .runtime_angular_speed_limit = active_angular_speed_limit,
-        .pass_min_speed = scaled_linear_floor(0.35),
-        .pass_max_speed = scaled_linear_cap(LIDAR_PASS_MAX_SPEED_FACTOR),
-        .avoid_min_speed = scaled_linear_floor(0.30),
-        .avoid_max_speed = scaled_linear_cap(LIDAR_AVOID_DRIVE_MAX_SPEED_FACTOR),
-        .reverse_speed = scaled_linear_cap(0.16),
-    };
-    const ControllerAvoidanceServiceInput avoidance_service_input = {
-        .progress_config = &control_config.avoidance.progress,
-        .progress_input = progress_input,
-        .lifecycle_config = &control_config.avoidance.lifecycle,
-        .lifecycle_input = lifecycle_input,
-        .has_next_waypoint = controller_runtime.current_waypoint_index + 1 < controller_runtime.route.count,
-        .command_config = &control_config.avoidance.command,
-        .command_input = command_input,
-        .priority_hold_steps = LIDAR_PRIORITY_HOLD_STEPS,
-        .avoidance_hold_steps = LIDAR_AVOID_HOLD_STEPS,
-        .has_best_gap = lidar_context.has_best_gap,
-    };
-    ControllerAvoidanceServiceOutput avoidance_service_output;
-    controller_avoidance_service_process_active(
-        &controller_runtime.avoidance, &avoidance_service_input, &avoidance_service_output);
-    const ControllerAvoidanceRecoveryOutput recovery_output =
-        avoidance_service_output.recovery;
-
-    if (recovery_output.rejoin_route) {
-      clear_local_navigation_state();
-      controller_runtime.navigation_waypoint_index = controller_runtime.current_waypoint_index;
-      controller_runtime.navigation_segment_start_x = x;
-      controller_runtime.navigation_segment_start_z = z;
-      controller_runtime.navigation_mode = NAV_MODE_TRACK;
-      controller_runtime.distance_to_target = target_distance_now;
-      clear_error();
-      set_status("mapping_survey_rejoined_route");
-    }
-
-    if (recovery_output.attempt_orbit_escape) {
-        const ControllerAvoidanceRecoveryAfterOrbit after_orbit =
-            controller_avoidance_recovery_after_orbit(
-                escape_mapping_survey_orbit(x, z),
-                controller_runtime.current_waypoint_index + 1 < controller_runtime.route.count);
-        if (after_orbit == CONTROLLER_AVOIDANCE_RECOVERY_STOP_AFTER_ESCAPE) {
-          controller_runtime.distance_to_target = 0.0;
-          stop_robot();
-          return;
-        }
-
-        if (after_orbit == CONTROLLER_AVOIDANCE_RECOVERY_SKIP_LOOPED_WAYPOINT) {
-          ++controller_runtime.current_waypoint_index;
-          clear_local_navigation_state();
-          begin_navigation_for_waypoint(controller_runtime.current_waypoint_index, x, z);
-          controller_runtime.mapping_survey.replan_cooldown_steps = MAPPING_SURVEY_REPLAN_COOLDOWN_STEPS;
-          controller_runtime.distance_to_target = hypot2(controller_runtime.route.waypoints[controller_runtime.current_waypoint_index].x - x,
-                                      controller_runtime.route.waypoints[controller_runtime.current_waypoint_index].z - z);
-          clear_error();
-          set_status("mapping_survey_skipped_looped_obstacle");
-          stop_robot();
-          return;
-        }
-    }
-
-    if (recovery_output.reacquire_free_space) {
-      clear_local_navigation_state();
-      controller_runtime.navigation_waypoint_index = controller_runtime.current_waypoint_index;
-      controller_runtime.navigation_segment_start_x = x;
-      controller_runtime.navigation_segment_start_z = z;
-      controller_runtime.navigation_mode = NAV_MODE_TRACK;
-      controller_runtime.distance_to_target = target_distance_now;
-      clear_error();
-      set_status("reacquired_free_space");
-    }
-
-    if (controller_runtime.avoidance.active && avoidance_service_output.has_command) {
-      if (avoidance_service_output.presentation.priority_updated) {
-        controller_runtime.lidar_priority_turn_sign = avoidance_service_output.presentation.priority_turn_sign;
-        controller_runtime.lidar_priority_hold_steps = avoidance_service_output.presentation.priority_hold_steps;
-      }
-      set_status(avoidance_service_output.presentation.status);
-
-      controller_runtime.distance_to_target = target_distance_now;
-      clear_error();
-      set_base_velocity(
-          avoidance_service_output.command.linear_speed,
-          0.0,
-          avoidance_service_output.command.angular_speed);
-      return;
-    }
-  }
-
-  controller_avoidance_lifecycle_finish(&controller_runtime.avoidance, START_X, START_Z);
-  if (avoidance_was_active) {
-    controller_runtime.navigation_segment_start_x = x;
-    controller_runtime.navigation_segment_start_z = z;
-    controller_runtime.navigation_mode = NAV_MODE_TRACK;
-  }
-  controller_runtime.distance_to_target = target_distance_now;
-  controller_runtime.navigation_segment_start_x = x;
-  controller_runtime.navigation_segment_start_z = z;
-  const int route_relaxed_mode_base = 1;
-  ControllerNavigationTrackingInput tracking_input = {
-      .mode = controller_runtime.navigation_mode,
+      .subgoal_x = path_out.subgoal_x,
+      .subgoal_z = path_out.subgoal_z,
+      .target_x = path_out.resolved_target_x,
+      .target_z = path_out.resolved_target_z,
+      .segment_start_x = controller_runtime.navigation_segment_start_x,
+      .segment_start_z = controller_runtime.navigation_segment_start_z,
       .is_final_waypoint = is_final_waypoint,
-      .target_has_heading = target.has_heading,
-      .target_heading = target.heading_rad,
-      .current_heading = heading,
-      .distance_to_target = controller_runtime.distance_to_target,
-      .heading_error_to_target = heading_error_to_target,
-      .updated_heading_error = heading_error_to_target,
-      .route_relaxed_mode = route_relaxed_mode_base,
-      .avoidance_active = controller_runtime.avoidance.active,
-      .lidar_speed_scale = 1.0,
-      .expected_wall_speed_scale = 1.0,
-      .expected_zone_wall_slowdown = expected_zone_wall_slowdown,
-      .expected_zone_wall_ahead = expected_zone_wall_ahead,
-      .runtime_linear_speed_limit = active_linear_speed_limit,
-      .runtime_angular_speed_limit = active_angular_speed_limit,
+      .detour_active = path_out.detour_active,
+      .max_linear_speed = active_linear_speed_limit,
+      .max_angular_speed = active_angular_speed_limit,
+      .grid = &mapping_runtime.occupancy_grid,
+      .zones = &controller_runtime.limit_zones,
+      .room_zone_index = room_zone_index,
+      .lidar_ranges = lidar_ranges,
+      .lidar_resolution = perception_runtime.lidar.resolution,
+      .lidar_fov = perception_runtime.lidar.fov,
+      .lidar_local_x = control_config.geometry.lidar_local_x_m,
+      .lidar_local_y = control_config.geometry.lidar_local_y_m,
   };
-  const ControllerNavigationLidarInput navigation_lidar_input = {
-      .lidar_available = perception_runtime.lidar.available,
-      .center_passage_available = center_passage_available,
-      .center_obstacle_range = center_obstacle_range,
-      .near_front_range = near_front_range,
-      .left_lidar_context = left_lidar_context,
-      .right_lidar_context = right_lidar_context,
-      .best_gap_beam_angle = lidar_context.best_gap_beam_angle,
-      .heading_error = heading_error_to_target,
-      .camera_visual_front_obstacle = camera_visual_front_obstacle,
-      .camera_obstacle_center_offset = perception_runtime.camera.obstacle_center_offset,
-      .expected_zone_wall_close = expected_zone_wall_close,
-      .expected_zone_wall_slowdown = expected_zone_wall_slowdown,
-      .expected_front_range = expected_front_range,
-      .current_priority_turn_sign = controller_runtime.lidar_priority_turn_sign,
-      .current_priority_hold_steps = controller_runtime.lidar_priority_hold_steps,
-  };
-  const ControllerNavigationMotionServiceInput motion_input = {
-      .tracking = tracking_input,
-      .lidar = navigation_lidar_input,
-  };
-  ControllerNavigationServiceMotionOutput motion_output;
-  const int final_alignment = controller_navigation_service_calculate_motion(
-      &control_config.navigation.tracking,
-      &control_config.navigation.lidar,
-      &motion_input,
-      &motion_output);
-  controller_runtime.navigation_mode = motion_output.motion.tracking.mode;
-  if (final_alignment) {
-    clear_error();
-    set_status("aligning_final_heading");
-    apply_kinematic_step(
-        x,
-        z,
-        heading,
-        motion_output.motion.tracking.linear_speed,
-        motion_output.motion.tracking.angular_speed);
+  ControllerDwaConfig dwa_config = controller_dwa_default_config();
+  dwa_config.wheel_radius = control_config.drive.wheel_radius;
+  dwa_config.wheel_coupling =
+      control_config.drive.wheel_base_longitudinal + control_config.drive.wheel_base_lateral;
+  dwa_config.max_wheel_speed_rad_s = control_config.drive.max_wheel_speed_rad_s;
+  ControllerDwaOutput dwa_output{};
+  controller_dwa_planner_step(&controller_runtime.dwa, &dwa_input, &dwa_config, &dwa_output);
+
+  controller_runtime.distance_to_target =
+      hypot2(path_out.resolved_target_x - x, path_out.resolved_target_z - z);
+  controller_runtime.avoidance.active =
+      (path_out.detour_active || controller_runtime.dwa.avoidance_active) ? 1 : 0;
+  controller_runtime.navigation_mode =
+      dwa_output.using_pure_rotation ? NAV_MODE_TURN : NAV_MODE_TRACK;
+
+  if (dwa_output.dead_end_blocked) {
+    set_status("blocked_in_dead_end");
+    set_error("No collision-free velocity in DWA");
+    stop_robot();
     return;
   }
-  controller_runtime.lidar_priority_turn_sign = motion_output.motion.lidar.priority_turn_sign;
-  controller_runtime.lidar_priority_hold_steps = motion_output.motion.lidar.priority_hold_steps;
+
   clear_error();
-  set_status(controller_navigation_presentation_tracking_status(
-      motion_output.motion.tracking.status));
-  apply_kinematic_step(
-      x,
-      z,
-      heading,
-      motion_output.motion.tracking.linear_speed,
-      motion_output.motion.tracking.angular_speed);
+  if (dwa_output.using_reverse) {
+    set_status("dwa_reversing_dead_end");
+  } else if (controller_runtime.avoidance.active) {
+    set_status("dwa_avoiding_obstacle");
+  } else if (dwa_output.using_pure_rotation) {
+    set_status("turning_to_target");
+  } else {
+    set_status("following_route");
+  }
+
+  const double limited_linear = clamp_value(
+      dwa_output.linear_speed,
+      -active_linear_speed_limit,
+      active_linear_speed_limit);
+  const double limited_angular = clamp_value(
+      dwa_output.angular_speed,
+      -active_angular_speed_limit,
+      active_angular_speed_limit);
+  set_base_velocity(limited_linear, 0.0, limited_angular);
 }

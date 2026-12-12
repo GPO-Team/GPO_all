@@ -7,8 +7,6 @@
 #include "controller_lidar_runtime.h"
 
 #include "controller_mapping_route_io.h"
-#include "controller_mapping_scan_service.h"
-#include "controller_mapping_scan_transition.h"
 #include "controller_mapping_survey_contour_service.h"
 #include "controller_mapping_survey_coverage_service.h"
 #include "controller_mapping_survey_generator_callbacks.h"
@@ -76,20 +74,6 @@ int mapping_survey_segment_stays_in_room(double ax, double ay, double bx, double
   if (controller_runtime.mapping_survey.room_zone_index < 0) return 1;
   const LimitZone *room = &controller_runtime.limit_zones.zones[controller_runtime.mapping_survey.room_zone_index];
   return controller_mapping_survey_segment_stays_in_room(room, ax, ay, bx, by, MAPPING_SURVEY_GRID_CELL);
-}
-
-int find_mapping_survey_escape_waypoint(double x, double y, int start_index) {
-  return controller_mapping_survey_safety_service_find_escape_waypoint(
-      &mapping_survey_safety_service,
-      x,
-      y,
-      start_index,
-      MAPPING_SURVEY_ESCAPE_MIN_TARGET_DISTANCE,
-      MAPPING_SURVEY_ESCAPE_SCAN_AHEAD,
-      MAPPING_SURVEY_ESCAPE_OBSTACLE_CLEARANCE,
-      MAPPING_SURVEY_ESCAPE_SEGMENT_CLEARANCE,
-      LIDAR_NEAR_ROBOT_IGNORE_RADIUS,
-      wb_robot_get_time());
 }
 
 #define survey_route_add(route, count, x, y) \
@@ -362,25 +346,10 @@ ControllerSurveyIntegrationOps survey_integration_ops(void) {
       .set_status = set_status,
       .current_time = (double (*)(void))wb_robot_get_time,
       .merge_map = merge_trace_into_map,
-      .find_escape = find_mapping_survey_escape_waypoint,
       .clear_navigation = clear_local_navigation_state,
       .begin_navigation = begin_navigation_for_waypoint,
   };
   return ops;
-}
-
-int escape_mapping_survey_orbit(double x, double y) {
-  const ControllerSurveyIntegrationOps ops = survey_integration_ops();
-  return controller_survey_integration_escape_orbit(
-      ROUTE_PATH,
-      SurveyPoint{x, y},
-      &controller_runtime.route,
-      &controller_runtime.current_waypoint_index,
-      &controller_runtime.route_finished,
-      &controller_runtime.distance_to_target,
-      &controller_runtime.mapping_survey,
-      MAPPING_SURVEY_REPLAN_COOLDOWN_STEPS,
-      &ops);
 }
 
 void wait_for_fresh_route() {
@@ -395,70 +364,4 @@ void wait_for_fresh_route() {
   clear_error();
   set_status("waiting_for_route");
   stop_robot();
-}
-
-int mapping_survey_scan_point_allowed(double x, double y) {
-  return controller_mapping_survey_safety_service_scan_point_allowed(
-      &mapping_survey_safety_service,
-      x,
-      y,
-      controller_runtime.mapping_survey.room_zone_index,
-      ZONE_CLEARANCE,
-      ZONE_CLEARANCE * 0.68,
-      wb_robot_get_time());
-}
-
-int mapping_survey_scan_point_allowed_callback(void *context, double x, double y) {
-  (void)context;
-  return mapping_survey_scan_point_allowed(x, y);
-}
-
-int insert_mapping_survey_obstacle_scan_route(
-    double x,
-    double z,
-    double heading,
-    const Waypoint *target,
-    const LidarObstacleContext *lidar_context,
-    double turn_sign) {
-  const ControllerMappingScanServiceConfig scan_config = {
-      .max_scan_points = MAPPING_SURVEY_OBSTACLE_SCAN_POINTS + 3,
-      .scan = {
-          .sensor_local_x = LIDAR_LOCAL_X,
-          .sensor_local_y = LIDAR_LOCAL_Y,
-          .min_range = LIDAR_MIN_TRACE_RANGE,
-          .max_range = LIDAR_MAX_TRACE_RANGE,
-          .min_repeat_distance = MAPPING_SURVEY_OBSTACLE_SCAN_MIN_REPEAT_DISTANCE,
-          .radius = MAPPING_SURVEY_OBSTACLE_SCAN_RADIUS,
-          .circle_point_count = MAPPING_SURVEY_OBSTACLE_SCAN_POINTS,
-          .min_point_spacing = 0.18,
-      },
-  };
-  const ControllerMappingScanServiceInput scan_input = {
-      .mapping_survey = controller_runtime.mapping_survey.route_active,
-      .route = &controller_runtime.route,
-      .state = &controller_runtime.mapping_survey,
-      .current_waypoint_index = controller_runtime.current_waypoint_index,
-      .robot_x = x,
-      .robot_y = z,
-      .heading = heading,
-      .target = target,
-      .lidar_context = lidar_context,
-      .turn_sign = turn_sign,
-      .segment_start_x = controller_runtime.navigation_segment_start_x,
-      .segment_start_y = controller_runtime.navigation_segment_start_z,
-  };
-  ControllerMappingScanServiceOutput scan_output;
-  if (!controller_mapping_scan_service_start(
-          &scan_config,
-          &scan_input,
-          mapping_survey_scan_point_allowed_callback,
-          NULL,
-          &scan_output)) {
-    return 0;
-  }
-  clear_local_navigation_state();
-  controller_mapping_scan_transition_apply(&controller_runtime, x, z);
-  clear_error();
-  set_status("mapping_survey_circle_scan_started");
-  return 1;
 }

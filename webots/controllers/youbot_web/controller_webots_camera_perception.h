@@ -1,7 +1,9 @@
 #ifndef YOUBOT_WEB_CONTROLLER_WEBOTS_CAMERA_PERCEPTION_H
 #define YOUBOT_WEB_CONTROLLER_WEBOTS_CAMERA_PERCEPTION_H
 
-#define MAX_CAMERA_DETECTED_OBJECTS 8
+#include <stddef.h>
+
+#define MAX_CAMERA_DETECTED_OBJECTS 24
 #define MAX_CAMERA_TRACKED_TARGETS 16
 #define CAMERA_FEATURE_DIM 12
 
@@ -32,6 +34,7 @@ typedef struct {
   int lidar_confirmed;
   int low_profile_confirmed;
   int occluded_by_lidar;
+  int bottom_clipped;
   double world_x;
   double world_z;
   double features[CAMERA_FEATURE_DIM];
@@ -96,9 +99,6 @@ void controller_webots_camera_set_active_target(
 
 void controller_webots_camera_set_manipulator_joints(const double joints[5]);
 
-int controller_webots_camera_rename_dataset_class(
-    const char *old_name, const char *new_name);
-
 int controller_webots_camera_perception_confirm_range(
     ControllerWebotsCameraPerception *perception, double measured_range);
 
@@ -127,6 +127,15 @@ int controller_webots_camera_perception_fuse_lidar(
 
 int controller_webots_camera_get_latest_perception(
     ControllerWebotsCameraPerception *out_perception);
+
+int controller_webots_camera_is_point_inside_detected_object(
+    double world_x,
+    double world_z,
+    double robot_x,
+    double robot_z,
+    double robot_margin_m,
+    char *out_label,
+    size_t out_label_size);
 
 int controller_webots_camera_count_box_matches(
     const ControllerWebotsCameraPerception *frame, const double position[3],

@@ -1,7 +1,7 @@
 #ifndef YOUBOT_WEB_CONTROLLER_LIDAR_RUNTIME_H
 #define YOUBOT_WEB_CONTROLLER_LIDAR_RUNTIME_H
 
-#include "controller_avoidance.h"
+#include "controller_types.h"
 
 void compute_lidar_obstacle_context(
     LidarObstacleContext *context,

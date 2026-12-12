@@ -1,13 +1,7 @@
 #ifndef YOUBOT_WEB_CONTROLLER_CONTROL_CONFIG_H
 #define YOUBOT_WEB_CONTROLLER_CONTROL_CONFIG_H
 
-#include "controller_avoidance.h"
-#include "controller_avoidance_lifecycle.h"
-#include "controller_avoidance_start.h"
 #include "controller_lifecycle.h"
-#include "controller_navigation_lidar.h"
-#include "controller_navigation_perception.h"
-#include "controller_navigation_tracking.h"
 #include "controller_runtime.h"
 
 typedef struct {
@@ -21,12 +15,16 @@ typedef struct {
 
 typedef struct {
   ControllerRuntimeNavigationConfig runtime;
-  ControllerNavigationTrackingConfig tracking;
-  ControllerNavigationLidarConfig lidar;
+  double final_align_gain;
+  double min_angular_command;
+  double lidar_caution_range_m;
+  double lidar_stop_range_m;
+  double lidar_gap_min_range_m;
 } ControllerNavigationConfig;
 
 typedef struct {
-  ControllerNavigationPerceptionConfig navigation;
+  double camera_min_score;
+  double camera_range_fallback_m;
 } ControllerPerceptionConfig;
 
 typedef struct {
@@ -42,41 +40,45 @@ typedef struct {
   double map_obstacle_clearance_m;
   double max_extent_x_m;
   double max_extent_y_m;
-  double obstacle_scan_radius_m;
-  int obstacle_scan_points;
-  int obstacle_scan_cooldown_steps;
-  double obstacle_scan_min_repeat_distance_m;
-  int avoidance_replan_steps;
-  int avoidance_no_progress_steps;
-  int avoidance_max_steps;
-  double avoidance_loop_radius_m;
-  double avoidance_progress_epsilon_m;
-  double avoidance_orbit_heading_rad;
-  int replan_cooldown_steps;
-  int escape_scan_ahead;
-  double escape_min_target_distance_m;
-  double escape_obstacle_clearance_m;
-  double escape_segment_clearance_m;
 } ControllerMappingConfig;
-
-typedef struct {
-  ControllerAvoidanceStartConfig start;
-  ControllerAvoidanceProgressConfig progress;
-  ControllerAvoidanceLifecycleConfig lifecycle;
-  ControllerAvoidanceCommandConfig command;
-} ControllerAvoidanceConfig;
 
 typedef struct {
   ControllerLifecycleScheduleConfig lifecycle;
 } ControllerScheduleConfig;
 
 typedef struct {
+  double robot_length_m;
+  double robot_width_m;
+  double robot_half_length_m;
+  double robot_half_width_m;
+  double start_height_m;
+  double lidar_local_x_m;
+  double lidar_local_y_m;
+  double lidar_local_z_m;
+  double camera_local_x_m;
+  double camera_local_y_m;
+  double camera_local_z_m;
+  double camera_height_above_floor_m;
+  int camera_default_width;
+  int camera_default_height;
+  double camera_default_fov_rad;
+  double camera_horizon_ratio;
+} ControllerRobotGeometryConfig;
+
+typedef struct {
+  double vision_cargo_max_size_x_m;
+  double vision_cargo_max_size_y_m;
+  double vision_cargo_max_size_z_m;
+} ControllerManipulatorConfig;
+
+typedef struct {
   int time_step_ms;
+  ControllerRobotGeometryConfig geometry;
   ControllerDriveSettings drive;
+  ControllerManipulatorConfig manipulator;
   ControllerNavigationConfig navigation;
   ControllerPerceptionConfig perception;
   ControllerMappingConfig mapping;
-  ControllerAvoidanceConfig avoidance;
   ControllerScheduleConfig schedule;
 } ControllerControlConfig;
 

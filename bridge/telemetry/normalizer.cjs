@@ -93,6 +93,8 @@ const normalizeCameraTelemetry = (rawCamera) => {
       ? path.basename(rawCamera.frameFile)
       : "camera_frame.bmp";
 
+  const obstacleVisible = Boolean(rawCamera.obstacleVisible);
+
   return {
     enabled: Boolean(rawCamera.enabled),
     width: numeric(rawCamera.width),
@@ -106,12 +108,12 @@ const normalizeCameraTelemetry = (rawCamera) => {
         : "webots_camera",
     frameSequence: numeric(rawCamera.frameSequence),
     capturedAt: numeric(rawCamera.capturedAt),
-    obstacleVisible: Boolean(rawCamera.obstacleVisible),
-    obstacleScore: numeric(rawCamera.obstacleScore),
-    obstacleOffset: numeric(rawCamera.obstacleOffset),
-    obstacleAngle: numeric(rawCamera.obstacleAngle),
-    obstacleRange: numeric(rawCamera.obstacleRange),
-    detectionCount: numeric(rawCamera.detectionCount),
+    obstacleVisible,
+    obstacleScore: obstacleVisible ? numeric(rawCamera.obstacleScore) : 0,
+    obstacleOffset: obstacleVisible ? numeric(rawCamera.obstacleOffset) : 0,
+    obstacleAngle: obstacleVisible ? numeric(rawCamera.obstacleAngle) : 0,
+    obstacleRange: obstacleVisible ? numeric(rawCamera.obstacleRange) : 0,
+    detectionCount: obstacleVisible ? numeric(rawCamera.detectionCount) : 0,
   };
 };
 
