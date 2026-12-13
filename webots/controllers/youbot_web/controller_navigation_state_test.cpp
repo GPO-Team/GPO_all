@@ -63,5 +63,18 @@ int main(void) {
              &r.route, &r.current_waypoint_index, &r.route_finished,
              4.0, 0.0, 0.0, 0.05, 0.08, &out) == CONTROLLER_NAVIGATION_ROUTE_COMPLETED);
   assert(r.route_finished == 1);
+
+  // Obstacle-stall timeout skip: skips obstructed waypoint when next waypoint exists
+  controller_navigation_state_begin(&r, 1, 0.0, 0.0);
+  assert(controller_navigation_state_update_obstacle_stall(&r, 1.20, 1, 1, 5) == 0);
+  for (int i = 0; i < 4; ++i) {
+    assert(controller_navigation_state_update_obstacle_stall(&r, 1.19, 1, 1, 5) == 0);
+  }
+  assert(controller_navigation_state_update_obstacle_stall(&r, 1.19, 1, 1, 5) == 1);
+  // Progress resets stall counter; final waypoint (has_next_waypoint=0) never triggers skip
+  assert(controller_navigation_state_update_obstacle_stall(&r, 1.05, 1, 1, 5) == 0);
+  for (int i = 0; i < 6; ++i) {
+    assert(controller_navigation_state_update_obstacle_stall(&r, 1.05, 0, 1, 5) == 0);
+  }
   return 0;
 }

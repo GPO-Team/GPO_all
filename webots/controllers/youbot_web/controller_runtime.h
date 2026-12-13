@@ -25,6 +25,8 @@ typedef struct {
   double navigation_segment_start_x;
   double navigation_segment_start_z;
   double distance_to_target;
+  double waypoint_best_distance_m;
+  int waypoint_no_progress_steps;
   ControllerNavigationPoseHistory navigation_pose_history;
   ControllerAvoidanceStatus avoidance;
   ControllerMappingSurveyState mapping_survey;

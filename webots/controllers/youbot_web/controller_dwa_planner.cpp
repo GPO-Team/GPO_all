@@ -580,7 +580,7 @@ void controller_dwa_planner_step(
   double best_clear = 0.0;
 
   if (st->no_progress_steps >= cfg.dead_end_jam_steps && st->reverse_steps_remaining <= 0) {
-    st->reverse_steps_remaining = 16;
+    st->reverse_steps_remaining = 28;
     st->no_progress_steps = 0;
   }
 

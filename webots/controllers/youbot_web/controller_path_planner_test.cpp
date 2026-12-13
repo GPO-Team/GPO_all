@@ -183,11 +183,72 @@ static void check_dynamic_unknown_shell_skipped_once_scanned(void) {
   controller_occupancy_grid_free(&grid);
 }
 
+static void check_hollow_cabinet_free_or_u_l_shape_skipped(void) {
+  ControllerOccupancyGrid grid{};
+  init_empty_grid(&grid);
+  ControllerPathPlannerState state{};
+  controller_path_planner_state_reset(&state);
+  ControllerPathPlannerConfig cfg = controller_path_planner_default_config();
+  ControllerPathPlannerOutput out{};
+
+  // Scenario A: Hollow closed cabinet contour [2.00..2.90] x [-0.45..0.45] whose interior (2.45, 0.0)
+  // was previously marked OCC_CELL_FREE before perimeter walls closed around it.
+  controller_occupancy_grid_observe_camera_free_ray(&grid, 0.0, 0.0, 2.65, 0.0, 1.0);
+  controller_occupancy_grid_observe_camera_free_ray(&grid, 0.0, 0.0, 2.65, 0.0, 1.0);
+  stamp_box_obstacle(&grid, 1.98, 2.08, -0.48, 0.48);
+  stamp_box_obstacle(&grid, 2.82, 2.92, -0.48, 0.48);
+  stamp_box_obstacle(&grid, 1.98, 2.92, -0.48, -0.38);
+  stamp_box_obstacle(&grid, 1.98, 2.92, 0.38, 0.48);
+  assert(controller_occupancy_grid_cell_state(&grid, 2.45, 0.0) == OCC_CELL_FREE);
+
+  const ControllerPathStatus free_hollow_skip = controller_path_planner_evaluate(
+      &state, &grid, nullptr, -1, 0, 0.80, 0.0, 2.45, 0.0, 0, &cfg, &out);
+  assert(free_hollow_skip == CONTROLLER_PATH_SKIP_WAYPOINT);
+  controller_occupancy_grid_free(&grid);
+
+  // Scenario B: Partial L-shaped cabinet contour where single-point radius >= 0.225 m barely passes
+  // at (2.28, 0.28), but 0.60 x 0.40 m robot body clearance fails in all headings.
+  init_empty_grid(&grid);
+  controller_path_planner_state_reset(&state);
+  stamp_box_obstacle(&grid, 1.98, 2.06, -0.40, 0.60);
+  stamp_box_obstacle(&grid, 1.98, 2.70, 0.50, 0.58);
+  const ControllerPathStatus l_shape_skip = controller_path_planner_evaluate(
+      &state, &grid, nullptr, -1, 0, 0.80, 0.0, 2.28, 0.28, 0, &cfg, &out);
+  assert(l_shape_skip == CONTROLLER_PATH_SKIP_WAYPOINT);
+  controller_occupancy_grid_free(&grid);
+
+  // Scenario C: Realistic U-shaped (П-shaped) cabinet pocket [1.98..2.60] x [-0.32..0.32]:
+  // single-point distance >= 0.225 m at (2.32, 0.0), yet 0.60 x 0.40 m robot body cannot fit in any heading.
+  init_empty_grid(&grid);
+  controller_path_planner_state_reset(&state);
+  stamp_box_obstacle(&grid, 1.98, 2.06, -0.32, 0.32);
+  stamp_box_obstacle(&grid, 1.98, 2.60, -0.32, -0.23);
+  stamp_box_obstacle(&grid, 1.98, 2.60, 0.23, 0.32);
+  const ControllerPathStatus u_shape_skip = controller_path_planner_evaluate(
+      &state, &grid, nullptr, -1, 0, 0.80, 0.0, 2.32, 0.0, 0, &cfg, &out);
+  assert(u_shape_skip == CONTROLLER_PATH_SKIP_WAYPOINT);
+  controller_occupancy_grid_free(&grid);
+
+  // Scenario D: Larger U-shaped bay with narrow mouth (< 0.42 m) around (2.45, 0.0) -> unreachable in C-Space.
+  init_empty_grid(&grid);
+  controller_path_planner_state_reset(&state);
+  stamp_box_obstacle(&grid, 1.98, 2.08, -0.48, 0.48);
+  stamp_box_obstacle(&grid, 1.98, 2.92, -0.48, -0.38);
+  stamp_box_obstacle(&grid, 1.98, 2.92, 0.38, 0.48);
+  stamp_box_obstacle(&grid, 2.84, 2.92, -0.48, -0.18);
+  stamp_box_obstacle(&grid, 2.84, 2.92, 0.18, 0.48);
+  const ControllerPathStatus narrow_u_skip = controller_path_planner_evaluate(
+      &state, &grid, nullptr, -1, 0, 0.80, 0.0, 2.45, 0.0, 0, &cfg, &out);
+  assert(narrow_u_skip == CONTROLLER_PATH_SKIP_WAYPOINT);
+  controller_occupancy_grid_free(&grid);
+}
+
 int main(void) {
   check_goal_before_wall_stays_direct();
   check_theta_star_routes_around_wide_cabinet();
   check_unreachable_waypoints_always_skip_no_snap();
   check_start_near_cabinet_preserves_order_1_to_4();
   check_dynamic_unknown_shell_skipped_once_scanned();
+  check_hollow_cabinet_free_or_u_l_shape_skipped();
   return 0;
 }

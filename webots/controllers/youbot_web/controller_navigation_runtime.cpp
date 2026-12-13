@@ -405,6 +405,29 @@ void run_navigation_step(void) {
   ControllerDwaOutput dwa_output{};
   controller_dwa_planner_step(&controller_runtime.dwa, &dwa_input, &dwa_config, &dwa_output);
 
+  const double raw_dist_to_target = hypot2(target.x - x, target.z - z);
+  const double body_clearance_now = controller_occupancy_grid_pose_clearance(
+      &mapping_runtime.occupancy_grid, x, z, heading, 0.0);
+  const int near_obstacle_before_goal =
+      dwa_output.dead_end_blocked || dwa_output.using_reverse ||
+      lidar_hits_target_zone(target.x, target.z) ||
+      (raw_dist_to_target < 1.80 &&
+       ((perception_runtime.lidar.available &&
+         perception_runtime.lidar.stats.front_min_range < 0.70) ||
+        body_clearance_now < 0.06 ||
+        controller_runtime.dwa.no_progress_steps >= 15)) ||
+      (controller_runtime.dwa.no_progress_steps >= 15 && body_clearance_now < 0.08);
+  if (controller_navigation_state_update_obstacle_stall(
+          &controller_runtime,
+          raw_dist_to_target,
+          !is_final_waypoint,
+          near_obstacle_before_goal,
+          190)) {
+    if (skip_current_waypoint("skipped_obstructed_waypoint")) return;
+    stop_robot();
+    return;
+  }
+
   controller_runtime.distance_to_target =
       hypot2(path_out.resolved_target_x - x, path_out.resolved_target_z - z);
   controller_runtime.avoidance.active =

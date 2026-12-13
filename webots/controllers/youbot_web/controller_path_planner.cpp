@@ -80,6 +80,23 @@ int point_ok_with_escape(
   return 1;
 }
 
+int goal_pose_has_body_clearance(
+    const ControllerOccupancyGrid *grid,
+    double x,
+    double z,
+    double robot_clearance_m) {
+  if (!grid || !controller_occupancy_grid_is_ready(grid)) return 1;
+  if (robot_clearance_m < ROBOT_HALF_WIDTH_M - 1e-4) return 1;
+  const double safety_margin = fmax(0.0, robot_clearance_m - ROBOT_HALF_WIDTH_M);
+  for (int k = 0; k < 8; ++k) {
+    const double heading = (double)k * (PI / 8.0);
+    if (controller_occupancy_grid_pose_clearance(grid, x, z, heading, safety_margin) >= 0.0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int segment_ok_with_escape(
     const ControllerOccupancyGrid *grid,
     const ZoneData *zones,
@@ -191,10 +208,6 @@ int run_theta_star_roi(
 
   auto is_node_passable = [&](int idx) -> int {
     if (passable_cache[(size_t)idx] >= 0) return passable_cache[(size_t)idx];
-    if (idx == goal_idx) {
-      passable_cache[(size_t)idx] = 1;
-      return 1;
-    }
     const int nx = idx % cols;
     const int nz = idx / cols;
     double wx = 0.0, wz = 0.0;
@@ -339,7 +352,7 @@ int run_theta_star_roi(
       const int vz = uz + dz8[dir];
       if (vx < 0 || vx >= cols || vz < 0 || vz >= rows) continue;
       const int v_idx = vz * cols + vx;
-      if (closed[(size_t)v_idx] || !is_node_passable(v_idx)) continue;
+      if (v_idx == goal_idx || closed[(size_t)v_idx] || !is_node_passable(v_idx)) continue;
 
       double vwx = 0.0, vwz = 0.0;
       to_world(vx, vz, &vwx, &vwz);
@@ -489,7 +502,6 @@ int goal_is_enclosed(
     double robot_clearance_m,
     double zone_clearance_m) {
   if (!grid || !controller_occupancy_grid_is_ready(grid)) return 0;
-  if (controller_occupancy_grid_cell_state(grid, goal_x, goal_z) == OCC_CELL_FREE) return 0;
   if (hypot(robot_x - goal_x, robot_z - goal_z) <= 0.35) return 0;
 
   const double step_m = fmax(0.12, grid->config.cell_size * 2.0);
@@ -544,7 +556,8 @@ int goal_is_enclosed(
       double vwx = 0.0, vwz = 0.0;
       to_world(vx, vz, &vwx, &vwz);
       if (!point_ok_with_escape(
-              grid, zones, room_zone_index, vwx, vwz, robot_clearance_m, zone_clearance_m, 0.0, 0.0, 0.0)) {
+              grid, zones, room_zone_index, vwx, vwz, robot_clearance_m, zone_clearance_m, 0.0, 0.0, 0.0) ||
+          !goal_pose_has_body_clearance(grid, vwx, vwz, robot_clearance_m)) {
         continue;
       }
       if (!segment_ok_with_escape(
@@ -624,9 +637,11 @@ ControllerPathStatus controller_path_planner_evaluate(
   const double resolved_tx = raw_target_x;
   const double resolved_tz = raw_target_z;
 
-  // Universal rule: any waypoint (intermediate or final) that itself sits inside occupied C-Space or a limit zone is skipped.
+  // Universal rule: any waypoint (intermediate or final) that itself sits inside occupied C-Space,
+  // violates 0.60x0.40 m body clearance, or lies in a limit zone is skipped immediately.
   if (!controller_path_planner_point_passable(
-          grid, zones, room_zone_index, raw_target_x, raw_target_z, cfg.robot_clearance_m, cfg.zone_clearance_m)) {
+          grid, zones, room_zone_index, raw_target_x, raw_target_z, cfg.robot_clearance_m, cfg.zone_clearance_m) ||
+      !goal_pose_has_body_clearance(grid, raw_target_x, raw_target_z, cfg.robot_clearance_m)) {
     controller_path_planner_state_reset(state);
     state->target_waypoint_index = waypoint_index;
     state->status = CONTROLLER_PATH_SKIP_WAYPOINT;
@@ -788,13 +803,9 @@ ControllerPathStatus controller_path_planner_evaluate(
     }
 
     if (!ok) {
-      // Only skip a waypoint whose coordinate itself was outside occupied cells if a full connected
-      // search from valid free space exhausted the component and proved the target is topologically
-      // enclosed (e.g. inside an unscanned interior of a large closed cabinet shell).
-      const int target_not_free =
-          !grid || !controller_occupancy_grid_is_ready(grid) ||
-          controller_occupancy_grid_cell_state(grid, raw_target_x, raw_target_z) != OCC_CELL_FREE;
-      if ((pass1_disconnected || (start_connected && !hit_limit)) && target_not_free) {
+      // Skip a waypoint when full C-Space search from valid free space proved disconnection
+      // (whether target interior stayed UNKNOWN or was marked FREE inside a hollow cabinet contour).
+      if (pass1_disconnected || (start_connected && !hit_limit)) {
         controller_path_planner_state_reset(state);
         state->target_waypoint_index = waypoint_index;
         state->status = CONTROLLER_PATH_SKIP_WAYPOINT;
